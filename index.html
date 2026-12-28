@@ -196,15 +196,6 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 .pickup #feedback{top:53%}
 /* Keep the count and sound controls on the driver's side of the doorway. */
 .play #stage nav,.pickup #stage nav{right:28%}
-/* Keep controls off the enlarged mirror, especially on touch screens. */
-@container (max-width:1280px){
-  body.play #stage.warding nav{right:17%}
-  #stage.warding #console{left:2%;font-size:1.21cqw}
-  #stage.warding #log kbd{display:none}
-}
-@container (max-width:680px){
-  body.play #stage.warding nav{right:6%}
-}
 /* The door control stays on the dashboard while the queue moves. */
 #continueNight{font-size:1.08cqw;color:#f2c48e;letter-spacing:.14em;margin-top:1em}
 #continueNight:empty,#decision{display:none}
@@ -2286,6 +2277,7 @@ class MirrorAmulet {
     this.camera=new THREE.PerspectiveCamera(2*Math.atan(941/(2*lens))*180/Math.PI,1672/941,10,1400);
     this.camera.position.set(836,470.5,lens);
     this.anchor=new THREE.Group();
+    this.anchor.position.set(mirrorX,941-146,0);
     this.scene.add(this.anchor);
     const eyelet=32;
     // The cord runs from the mirror tab, through the eyelet and back up.
@@ -2366,12 +2358,10 @@ class MirrorAmulet {
     this.pouch.position.y=-eyelet;
     this.anchor.add(this.pouch);
   }
-  draw(renderer,p,focus=0){
+  draw(renderer,p){
     const m=p.amulet;
     this.pouch.material.uniforms.rot.value=p.rot||0;
     this.pouch.material.uniforms.time.value=p.time;
-    const y=146+focus*(wardSight.zoom-1)*(146-wardSight.pivot);
-    this.anchor.position.set(mirrorX,941-y,0);
     this.anchor.rotation.set(m.pitch,0,m.roll,'ZXY');
     this.pouch.rotation.y=m.twist;
     renderer.clearDepth();
@@ -3395,9 +3385,9 @@ class RoadThreat{
   }
 }
 
-// Close focus in the existing centre mirror. All distances in the reflection
-// use the height of the glass, so portraits retain their native proportions.
-const wardSight={hold:2.08,end:2.46,zoom:2.55,pivot:78};
+// Crossfade the reflection inside the fixed glass. The housing stays at
+// its original cabin coordinates throughout the ward animation.
+const wardSight={hold:2.08,end:2.46};
 function focusMirror(u,images,p){
   const vision=p.wardVision;
   if(!vision){u.focus.value=0;return}
@@ -3772,9 +3762,7 @@ void main(){
     float needle=abs(dot(dial,vec2(-axis.y,axis.x)));
     if(dot(dial,axis)>0.)cab.rgb+=vec3(.94,.26,.034)*(1.-smoothstep(.36,2.4,needle));
   }
-  float z=1.+focus*${(wardSight.zoom-1).toFixed(3)};
-  vec2 pivot=vec2(${mirrorX.toFixed(1)},${wardSight.pivot.toFixed(1)});
-  vec2 mirrorPos=(px-pivot)/z+vec2(0.,pivot.y);
+  vec2 mirrorPos=px-vec2(${mirrorX.toFixed(1)},0.);
   if(abs(mirrorPos.x)<160.&&mirrorPos.y<155.){
     vec4 frame=texture2D(hardware,vec2(mirrorPos.x/320.+.5,1.-mirrorPos.y/155.));
     vec2 m=(mirrorPos-vec2(0.,103.5))/vec2(114.,29.5);
@@ -4011,7 +3999,7 @@ class NightRoad {
     focusMirror(this.glass.u,this.img,state);
     r.render(this.glassScene,eye);
     this.entrance.render(r,state);
-    this.amulet.draw(r,state,this.glass.u.focus.value);
+    this.amulet.draw(r,state);
     this.pocket.draw(r,state,state.street);
     this.steering.draw(r,state);
     if(capture)this.roadThreat.composite(r,state,eye);
@@ -4233,7 +4221,7 @@ function clearBus(){
   delete $('console').dataset.run;
   $('cut').style.opacity='0';
   $('horror').hidden=$('ledger').hidden=$('warning').hidden=true;
-  $('stage').classList.remove('danger','reading','warding');
+  $('stage').classList.remove('danger','reading');
   $('victims').replaceChildren();
   $('log').setAttribute('aria-expanded','false');
 }
@@ -4283,7 +4271,6 @@ function replaceWard(){
       carrier.release={at:p.time,form,rate:Math.max(1,1.91/(4.75-doorwayClock(p)))};
     }else{
       p.wardVision={at:p.time,host,form};
-      $('stage').classList.add('warding');
     }
   }else if(rider?.ghost){
     // Only an actual apparition in the queue loses its own disguise.
@@ -4294,7 +4281,6 @@ function replaceWard(){
       p.remnant={at:p.time,form,rate:1.04,disguise:true};
     }else if(!p.wardVision){
       p.wardVision={at:p.time,host:rider,form,disguise:true};
-      $('stage').classList.add('warding');
     }
   }
   p.wardUsed++;p.wardAt=p.time;
@@ -4927,7 +4913,6 @@ function tick(dt){
   if(p.remnant&&(p.time-p.remnant.at>1.91||!['play','pickup','queue','dismiss','arrival'].includes(p.mode)))p.remnant=null;
   if(p.wardVision&&(p.time-p.wardVision.at>=wardSight.end||!['play','pickup','queue','dismiss','arrival'].includes(p.mode))){
     p.wardVision=null;
-    $('stage').classList.remove('warding');
   }
   if(toastTime>0&&(toastTime-=dt)<=0)$('feedback').style.opacity='0';
   const lastSpeed=p.speed;
