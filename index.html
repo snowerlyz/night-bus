@@ -56,7 +56,6 @@ nav button:hover{opacity:1;color:#ffdfad}
 #highBeam[aria-pressed=true]{color:#7adaff;border-color:#7adaffb0;box-shadow:inset 0 0 .9em #296a8c77}
 .controls{left:50%;transform:translateX(-50%);bottom:5%;gap:.85em;font-size:clamp(13px,1cqw,21px);color:#ede5d9;white-space:nowrap}
 kbd{display:inline-block;font:1em Consolas,monospace;padding:.16em .43em;min-width:1.8em;text-align:center;border:1px solid #f2f4ee66;border-radius:3px;background:#0d10149c;margin:0 .11em;box-shadow:0 1px 2px black}
-#touch{display:none}
 .controls button{pointer-events:auto;padding:.78em 1.25em;gap:.6em;border:1px solid #ffeccc77;background:#0a0c10da;border-radius:5px;font-weight:700;box-shadow:0 .2em .55em #0007}
 .controls button:last-child{background:#761f19ed;border-color:#e5997c99}
 .controls button:active{border-color:#fbd39e;box-shadow:inset 0 0 .85em #000c}
@@ -74,7 +73,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #instructions p{margin:.65em 0}#instructions strong{color:#f38873}.helpKeys{display:grid;grid-template-columns:1fr 1fr;gap:.65em 1em;padding:1.15em 0;border-block:1px solid #e5e5da40;margin-top:1.5em;font-size:.92em}
 #sheet button{display:flex;margin:.7em auto .2em}#summary{line-height:1.9;color:#ead7c3;letter-spacing:.07em;margin-bottom:1em}
 #summary b{display:block;font:600 1.9em var(--serif);letter-spacing:.1em;color:#ffcc88}
-@media(pointer:coarse),(max-width:820px){#keys{display:none}#touch{display:flex;gap:.5em}#route{bottom:16%;right:3%;width:18cqw}#speedo{bottom:16%;left:2%}.controls{bottom:3%}#hint{bottom:33%}}
+@media(pointer:coarse),(max-width:820px){#keys kbd{display:none}#route{bottom:16%;right:3%;width:18cqw}#speedo{bottom:16%;left:2%}.controls{bottom:3%}#hint{bottom:33%}}
 @media(max-height:520px){#home{top:14.5%;width:32cqw;left:8%}.primary{font-size:2.12cqw}#menuButtons{gap:.2cqh;margin-top:3cqh}#help,#leave{font-size:1.62cqw}.byline{font-size:1.05cqw}#foot{font-size:1.31cqw}.controls{font-size:1.55cqw}section{font-size:14px}#instructions{margin:.5em auto}#eyebrow{margin:0}h2{font-size:26px}#hint{bottom:32%}}
 @media(prefers-reduced-motion:reduce){#grain{animation:none}}
 @container (max-width:880px) {
@@ -150,7 +149,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 .massacre nav,.slain nav,.arrival nav{display:none}
 @media(pointer:coarse),(max-width:820px){
   #route,#speedo{bottom:5%}#route{width:16cqw}#highBeam{width:3em;height:3em}
-  #touch{gap:.72em}#touch button{min-width:4.2em;padding:.88em 1.1em}
+  #keys{gap:.72em}#keys button{min-width:max(68px,5.2em);padding:.78em 1.1em;font-size:clamp(13px,1.55cqw,21px)}
   #log kbd,.keyboardWard{display:none}
 }
 @container (max-width:960px){
@@ -184,7 +183,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 @media(prefers-reduced-motion:reduce){.won #sheet section{animation:none}}
 
 #cut{position:absolute;inset:0;background:#010102;opacity:0;pointer-events:none}
-.pickup #keys,.pickup #spare,.pickup #touch,.pickup #speedo,.pickup #route,.pickup #hint,.pickup #warning{display:none}
+.pickup #spare,.pickup #speedo,.pickup #route,.pickup #hint,.pickup #warning{display:none}
 .pickup #feedback{color:#ffe3ae}
 .slain #sheet{background:radial-gradient(ellipse at 50% 28%,#32080875,#06010028);backdrop-filter:none;animation:arrive .53s ease-out both}
 #blood{filter:none;opacity:1}
@@ -196,28 +195,24 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 .pickup #feedback{top:53%}
 /* Keep the count and sound controls on the driver's side of the doorway. */
 .play #stage nav,.pickup #stage nav{right:28%}
-/* The door control stays on the dashboard while the queue moves. */
+/* Station status floats above the pedals without shifting their hit areas. */
 #continueNight{font-size:1.08cqw;color:#f2c48e;letter-spacing:.14em;margin-top:1em}
 #continueNight:empty,#decision{display:none}
 #nightNo{color:#c69866;font-weight:600;letter-spacing:.05em}
 .queue #hud,.dismiss #hud,.queue #pauseBtn,.pickup #pauseBtn,.dismiss #pauseBtn{display:flex}
-:is(.queue,.dismiss) :is(.controls,#route,#speedo,#hint){display:none!important}
+:is(.queue,.dismiss) :is(#route,#speedo,#hint){display:none!important}
 :is(.queue,.dismiss) #stage nav{right:28%}
-:is(.queue,.dismiss,.pickup) #decision{display:block;position:absolute;bottom:4.8%;left:46%;transform:translateX(-50%);width:28cqw;background:linear-gradient(180deg,#090e0fed,#090807ee);border:1px solid #c5ae8254;box-shadow:0 .48em 1.9em #000b;padding:.85em 1em .9em;font-size:1.11cqw;letter-spacing:.08em;pointer-events:auto}
-.decisionLabel,.doors,.missedHeading{display:flex;align-items:center;gap:.72em}
-.decisionLabel b{color:#f1bc75;font:bold 1.22em Consolas,monospace}
-.decisionLabel{justify-content:space-between}
-:is(.queue,.pickup) #decision{display:flex;align-items:center;justify-content:center;gap:1.25em;width:auto;white-space:nowrap;padding:.55em .7em .55em 1.1em}
-:is(.queue,.pickup) .countdown,.doors:has(>button[hidden]+button[hidden]){display:none}
-:is(.queue,.pickup) .doors button{width:auto;padding-inline:1em}
-.countdown{height:.21em;margin:.67em 0 .9em;background:#ffffff26}
-#lineBar{height:100%;display:block;background:#ffc376;box-shadow:0 0 .55em #d88941a8;transform-origin:left}
-.doors button{width:50%;font:700 1.13em var(--serif);padding:.66em .25em;gap:.62em;letter-spacing:.11em;background:#283831;border:1px solid #9aaf9366;border-radius:.24em}
-.doors #doorAction{background:#6a221d;border-color:#e174548a}
-.dismiss #lineBar{background:#de8069;box-shadow:0 0 .55em #c64229b0}
-.doors #reopen{background:#234437;border-color:#8dc8a37a}
-.dismiss #doorAction{background:#49201c}
-.doors kbd{font-size:.75em;line-height:1.3}
+:is(.queue,.dismiss,.pickup) #decision{
+  display:block;position:absolute;bottom:calc(100% + .78em);left:50%;transform:translateX(-50%);
+  background:linear-gradient(90deg,transparent,#090807dc 16%,#090807dc 84%,transparent);
+  padding:.45em 2.2em;font-size:clamp(13px,1.08cqw,22px);letter-spacing:.08em;pointer-events:none;
+}
+.decisionLabel,.missedHeading{display:flex;align-items:center;gap:.72em}
+.decisionLabel b{color:#f1bc75;font:bold 1.16em Consolas,monospace}
+.decisionLabel{justify-content:center}
+.countdown{display:none}
+.dismiss .countdown{display:block;position:absolute;left:2.2em;right:2.2em;bottom:0;height:.18em;background:#ffffff26}
+#lineBar{height:100%;display:block;background:#de8069;box-shadow:0 0 .55em #c64229b0;transform-origin:left}
 :is(.queue,.dismiss,.pickup) #spare:enabled{display:block}
 :is(.queue,.dismiss,.pickup) #warning:not([hidden]){display:block;top:36%;left:24%;font-size:.94cqw;padding:1em 1.9em 1.3em}
 #victims{isolation:isolate}
@@ -240,8 +235,6 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #sheet.hasMissed button{margin:.32em auto .1em}
 #sheet.hasMissed #eyebrow{margin:0}
 @media(pointer:coarse),(max-width:820px){
-  .doors kbd{display:none}:is(.queue,.dismiss,.pickup) #decision{font-size:1.53cqw;bottom:2.8%}.dismiss #decision{width:34cqw}
-  .doors button{padding:.82em .24em}
   #missedPanel{font-size:1.43cqw;width:43cqw}
   .missedHeading span{font-size:.87em}.missedRow{gap:.67em;padding:.5em .7em}
   .portrait{width:3.8em}.missedRow p{line-height:1.3}
@@ -329,7 +322,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 }
 
 /* Worn dashboard switches. Preserve the existing hit areas and keys. */
-.controls button,.doors #doorAction,.doors #reopen{
+.controls button{
   --face:#252522;--lit:#f6b95d;--rim:#786858;
   position:relative;isolation:isolate;color:#f1dfbf;
   font-family:var(--serif);letter-spacing:.14em;
@@ -339,20 +332,18 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
   box-shadow:0 0 0 2px #080808,0 0 0 3px #62524599,0 .23em .28em #000d,inset 0 .11em .1em #ffffff1a,inset 0 -.22em .22em #0007;
   text-shadow:0 .1em .07em #000,0 0 .55em #ffd09238;
 }
-.controls button:last-child,.doors #doorAction{--face:#681e17;--lit:#ff603a;--rim:#9b5842}
-.doors #reopen{--face:#22352c;--lit:#97d5a2;--rim:#556e59}
-.controls button::before,.doors button::before{
+.controls button:last-child{--face:#681e17;--lit:#ff603a;--rim:#9b5842}
+.controls button::before{
   content:"";position:absolute;top:.24em;width:1.2em;height:.115em;border-radius:.08em;
   background:var(--lit);box-shadow:0 0 .29em var(--lit),0 0 0 1px #100800b0;
 }
-.controls button::after,.doors button::after{
+.controls button::after{
   content:"";position:absolute;inset:1px;pointer-events:none;opacity:.5;
   background:linear-gradient(117deg,transparent 8%,#ffffff13 8.5%,transparent 9.1%,transparent 79%,#0003 80%,transparent 80.7%),
     repeating-linear-gradient(7deg,transparent 0 2px,#08060423 3px,#ffe3ac0d 4px);
 }
-.controls kbd,.doors kbd{color:#edc48f;background:#120f0c88;border-color:#b892625e;box-shadow:inset 0 1px 3px #0009}
-.controls button:active,.doors button:active{box-shadow:inset 0 .2em .6em #000b,0 0 0 2px #0c0806;filter:brightness(1.16)}
-:is(.queue,.dismiss,.pickup) #decision{background:linear-gradient(174deg,#2b2721f5,#0d0d0df5 59%,#181411fa);border-color:#786450;box-shadow:0 0 0 2px #070605,0 .26em .63em #000b,inset 0 1px #fff2}
+.controls kbd{color:#edc48f;background:#120f0c88;border-color:#b892625e;box-shadow:inset 0 1px 3px #0009}
+.controls button:active{transform:none;box-shadow:inset 0 .2em .6em #000b,0 0 0 2px #0c0806;filter:brightness(1.16)}
 
 @media(max-width:619px) and (max-height:619px),(max-width:520px) and (pointer:fine){
   #authorPage form{top:0;right:0}
@@ -413,20 +404,18 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
     </div>
     <div id="route"><span id="routeLabel"></span><div><i id="progress"></i></div></div>
     <div id="speedo"><button id="highBeam" title="切換遠光燈 H" aria-label="遠光燈" aria-pressed="false"><svg><use href="#beam"/></svg></button><b id="speed">0</b><span>km/h</span></div>
-    <div class="controls" id="keys"><button data-code="KeyW"><kbd>W</kbd>加速</button><button data-code="Space"><kbd>空白鍵</kbd>煞車</button></div>
-    <div class="controls" id="touch"><button data-code="KeyW">加速</button><button data-code="Space">煞車</button></div>
+    <div class="controls" id="keys" role="group" aria-label="駕駛操作">
+      <div id="decision" role="status">
+        <div class="decisionLabel"><span id="doorStatus">乘客上車中</span><b id="linePos"></b></div>
+        <div class="countdown"><i id="lineBar"></i></div>
+      </div>
+      <button data-code="KeyW" aria-label="加速" aria-keyshortcuts="W ArrowUp"><kbd>W</kbd><span>加速</span></button>
+      <button data-code="Space" aria-label="煞車" aria-keyshortcuts="Space S ArrowDown"><kbd>空白鍵</kbd><span>煞車</span></button>
+    </div>
     <div id="hint"></div>
     <button type="button" id="evade" aria-label="閃避車外鬼" hidden>
       <span>前方有鬼</span><strong><kbd>E</kbd>閃避</strong><i id="evadeBar"></i>
     </button>
-    <div id="decision">
-      <div class="decisionLabel"><span id="doorStatus">乘客上車中</span><b id="linePos"></b></div>
-      <div class="countdown"><i id="lineBar"></i></div>
-      <div class="doors">
-        <button id="doorAction"><kbd>W</kbd><span id="actionText">關門</span></button>
-        <button id="reopen" hidden><kbd>空白鍵</kbd><span id="reopenText">煞車開門</span></button>
-      </div>
-    </div>
   </div>
   <div id="feedback" aria-live="polite"></div>
   <div id="horror" hidden>
@@ -443,12 +432,12 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       <div id="eyebrow"></div><h2 id="heading"></h2>
       <div id="instructions" hidden>
         <p>每關 18 站，每站 1～5 人。看到候車提示，點「煞車」靠站。停妥後自動開門，乘客依序上車。排到隊首的鬼會短暫現形。</p>
-        <p>可隨時關門，3 秒內踩煞車重開。擋下的鬼會撲窗，滑落後消失。重開門可接下一位。漏載的活人下關會變成鬼。</p>
+        <p>停站時按「加速」關門，再按一次提早離站。還沒離站就能按「煞車」重開。擋下的鬼會撲窗，滑落後才能接下一位。漏載的活人下關會變成鬼。</p>
         <p>上車前現形的鬼，換符後會消失。若刷卡或離站後突然多出一人，換符會驅走乘客身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
         <p>發車或行駛中發現異常後有 5 秒換符。多隻鬼共用倒數，逾時全車遇害。<strong>路中央的鬼影浮現半秒後，等「閃避」亮起再按 E 或點按鈕</strong>，否則牠會破窗撲進來。</p>
         <div class="helpKeys">
-          <span><kbd>空白鍵</kbd> 或 <kbd>S</kbd> 煞車／重開車門</span>
-          <span><kbd>W</kbd> 加速／關門／離站</span>
+          <span><kbd>空白鍵</kbd> 或 <kbd>S</kbd> 煞車</span>
+          <span><kbd>W</kbd> 加速</span>
           <span><kbd>L</kbd> 乘客名冊</span>
           <span><kbd>R</kbd> 換平安符</span>
           <span><kbd>Esc</kbd> 暫停</span>
@@ -4810,15 +4799,11 @@ function leaveLine(){
 }
 function passStop(){leaveLine();finishStop()}
 function doorControls(){
-  const p=state,leaving=p.mode==='dismiss',walking=p.mode==='pickup';
+  const p=state,leaving=p.mode==='dismiss';
   $('linePos').textContent=(p.cursor+1)+' / '+p.line.length;
   const closing=p.closingAt!=null;
   $('doorStatus').textContent=p.windowGhost||p.reopenAfterGhost?
     ((p.windowGhost?.reopen||p.reopenAfterGhost)&&moreInLine()?'滑落後開門':'等待鬼影滑落'):leaving?'準備離站':closing?'車門關閉中':p.closeAfter?'等乘客通過':'乘客上車中';
-  $('doorAction').hidden=walking&&(closing||p.closeAfter);
-  $('actionText').textContent=leaving?'離站':'關門';
-  $('reopen').hidden=leaving?p.person.ghost&&!moreInLine():!(walking&&p.closeAfter&&(!closing||moreInLine()));
-  $('reopenText').textContent=leaving||closing?'煞車開門':'取消關門';
   if(leaving)$('lineBar').style.transform='scaleX(1)';
 }
 function beginQueue(shift=false){
@@ -4934,10 +4919,6 @@ function stepQueue(dt){
     state.elapsed=state.heldAt??0;state.heldAt=null;
     doorControls();toast('');
   }
-}
-function queueBindings(){
-  $('doorAction').onclick=closeDoor;
-  $('reopen').onclick=reopenDoor;
 }
 
 // The two clauses are dealt without replacement. There are more distinct
@@ -5101,7 +5082,14 @@ const approachRange=34,boardingMark=5.45;
 const brakeKeys=['Space','KeyS','ArrowDown'];
 const inApproach=d=>d>0&&d<=approachRange;
 function pedal(code){
-  if(state.mode!=='play'||state.rosterOpen)return;
+  if(state.rosterOpen)return;
+  // The same two pedals stay in place at a stop. A fresh press acts once,
+  // even if the driver holds it through a door or passenger transition.
+  if(['queue','pickup','dismiss'].includes(state.mode)){
+    if(brakeKeys.includes(code))reopenDoor();else closeDoor();
+    return;
+  }
+  if(state.mode!=='play')return;
   // Capture even a tap whose down and up both land between rendered frames.
   if(brakeKeys.includes(code)){
     state.gasUntil=0;
@@ -5203,7 +5191,7 @@ function tick(dt){
 }
 
 function bind(){
-  bindBus();queueBindings();
+  bindBus();
   $('start').onclick=start;
   $('help').onclick=()=>sheet('help');
   $('next').onclick=resume;
@@ -5231,26 +5219,25 @@ function bind(){
     if(e.code==='Enter'&&!e.repeat&&document.activeElement===document.body){
       if(state.mode==='home')start();else if(!$('sheet').hidden)resume();
     }
-    if(['queue','pickup','dismiss'].includes(state.mode)&&['Space','ArrowDown','KeyS','KeyW','ArrowUp'].includes(e.code)){
+    if(!['play','queue','pickup','dismiss'].includes(state.mode))return;
+    if(brakeKeys.includes(e.code)||e.code==='KeyW'||e.code==='ArrowUp'){
       e.preventDefault();
-      if(!e.repeat){if(brakeKeys.includes(e.code))reopenDoor();else closeDoor()}
+      if(e.repeat)return;
+      if(state.mode==='play')keys.add(e.code);
+      pedal(e.code);
       return;
     }
     if(state.mode!=='play')return;
     if(e.code==='KeyH'&&!e.repeat)switchBeam();
     if(e.code==='KeyE'&&!e.repeat)evade();
-    if(['Space','ArrowDown','ArrowUp','KeyW','KeyS'].includes(e.code)){
-      e.preventDefault();
-      if(!e.repeat&&brakeKeys.includes(e.code))pedal(e.code);
-      keys.add(e.code);
-    }
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
   for(const button of document.querySelectorAll('[data-code]')){
     button.addEventListener('pointerdown',e=>{
-      if(e.button!==0||state.mode!=='play'||state.rosterOpen)return;
+      if(e.button!==0||state.rosterOpen)return;
       e.preventDefault();button.setPointerCapture(e.pointerId);
-      keys.add(button.dataset.code);pedal(button.dataset.code);
+      if(state.mode==='play')keys.add(button.dataset.code);
+      pedal(button.dataset.code);
     });
     button.addEventListener('click',e=>{if(e.detail===0)pedal(button.dataset.code)});
     for(const evt of ['pointerup','lostpointercapture','pointercancel'])button.addEventListener(evt,()=>keys.delete(button.dataset.code));
