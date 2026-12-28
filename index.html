@@ -433,7 +433,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       <div id="instructions" hidden>
         <p>每關 18 站，每站 1～5 人。看到候車提示，點「煞車」靠站。停妥後自動開門，乘客依序上車。排到隊首的鬼會短暫現形。</p>
         <p>停站時按「加速」關門，再按一次提早離站。還沒離站就能按「煞車」重開。擋下的鬼會撲窗，滑落後才能接下一位。漏載的活人下關會變成鬼。</p>
-        <p>上車前現形的鬼，換符後會消失。若刷卡或離站後突然多出一人，換符會驅走乘客身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
+        <p>上車前變過臉的就是鬼，換符會讓本人消失。沒變過臉的是活人，若車上多出一人，換符只會驅走他身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
         <p>發車或行駛中發現異常後有 5 秒換符。多隻鬼共用倒數，逾時全車遇害。<strong>路中央的鬼影浮現半秒後，等「閃避」亮起再按 E 或點按鈕</strong>，否則牠會破窗撲進來。</p>
         <div class="helpKeys">
           <span><kbd>空白鍵</kbd> 或 <kbd>S</kbd> 煞車</span>
@@ -2642,7 +2642,7 @@ function stepBoarding(dt){
   // An extra is counted a beat after a real fare. It cannot replace
   // the rider's registration or be confused with the next person.
   if(p.boarded&&!p.person.ghost&&t>=boardingTiming.tap+.27&&p.anomalies.delete(p.person)){
-    addIntruder(p.person.form,true,p.person);
+    addIntruder(p.person.form,p.person);
   }
   if(p.closingAt==null&&((p.closeAfter&&t>=boardingTiming.clear)||(!moreInLine()&&t>=boardingTiming.close)))foldDoor();
   if(p.closingAt!=null&&p.time-p.closingAt>=.62&&p.time-dt-p.closingAt<.62)$('doorStatus').textContent='車門已關';
@@ -3559,17 +3559,18 @@ function mirrorOccupant(u,p,rider,when=p.time){
 function focusMirror(u,images,p){
   u.settle.value.fill(0);
   u.gait.value.w=0;
+  u.spiritSide.value=0;
   for(const rider of p.register)mirrorOccupant(u,p,rider);
   for(const g of p.extra?.intruders||[])if(g.rider)mirrorOccupant(u,p,g.rider);
   const vision=p.wardVision;
-  if(!vision){u.focus.value=0;return}
+  if(!vision||p.time<vision.at){u.focus.value=0;return}
   const t=p.time-vision.at,smooth=THREE.MathUtils.smoothstep;
   const {form,host}=vision;
   u.focus.value=smooth(t,0,.185)*(1-smooth(t,wardSight.hold,wardSight.end));
   u.wardTime.value=t;
   u.disguise.value=vision.disguise?1:0;
   u.spirit.value=images['aisle'+form];
-  const inAisle=host?.aisleAt!=null&&vision.at>=host.aisleAt&&vision.at<host.seatAt+.46;
+  const inAisle=host?.aisleAt!=null&&vision.at>=host.aisleAt&&vision.at<host.seatAt+.305;
   if(vision.disguise){
     // A ghost partway down the aisle dissolves at that point. Never
     // restart the rear walk after its human disguise has disappeared.
@@ -3582,13 +3583,18 @@ function focusMirror(u,images,p){
     }else if(host.aisleAt==null||vision.at>=host.seatAt)mirrorOccupant(u,p,host);
   }
   const slot=host?(host.mirrorSeat??host.seat-1):-1;
-  // Use the reserved seat even while the rider is approaching it, so an
-  // apparition cannot jump across the aisle when the rider sits down.
+  // A paid passenger keeps walking. Their separate spirit comes out
+  // behind the moving shoulder, never from the unoccupied destination.
   const inView=slot>=0&&slot<mirrorCapacity&&!host.dead;
   u.wardSlot.value=inView?slot:-1;
   if(vision.strike)u.wardPose.value.copy(vision.strike);
   else if(inView)u.wardPose.value.copy(u.riders.value[slot]);
   else u.wardPose.value.set(0,.58,2.94,0);
+  if(!vision.disguise&&inAisle&&p.time<host.seatAt+.305&&u.gait.value.w>0&&u.walkPlane.value.y===slot){
+    const follow=1-smooth(p.time-host.seatAt,.015,.305);
+    u.wardPose.value.lerp(u.walk.value,follow);
+    u.spiritSide.value=(slot%2?-1:1)*follow;
+  }
 }
 
 const apparitionFS=`
@@ -3640,7 +3646,7 @@ const wardFS=`
 uniform sampler2D portraits,seats,aisleWalk;
 uniform vec4 walk,gait;
 uniform vec2 walkPlane;
-uniform float focus,disguise,wardSlot;
+uniform float focus,disguise,wardSlot,spiritSide;
 uniform vec4 wardPose;
 uniform vec4 riders[${mirrorCapacity}];
 uniform float settle[${mirrorCapacity}];
@@ -3718,12 +3724,16 @@ vec3 cabinReflection(vec2 m,vec3 behind){
     // A stowaway appears behind the paid passenger's inside shoulder.
     // A disguised rider sheds its own face in the original seat.
     float x=wardPose.x;
-    if(disguise<.5)x=sign(x)*min(.28,max(0.,abs(x)-h*(.25-.035*(1.-rise))));
+    if(disguise<.5){
+      float seated=sign(x)*min(.28,max(0.,abs(x)-h*(.25-.035*(1.-rise))));
+      float shoulder=x+sign(spiritSide)*h*(.135+.082*rise);
+      x=mix(seated,shoulder,abs(spiritSide));
+    }
     float crown=wardPose.y-h*.135+.017*(1.-rise);
     vec2 bodyPos=(p-vec2(x,crown))/h;
     vec4 phantom=fadeSpirit(bodyPos,t,.75,(1.-crown)/h);
     phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
-    float plane=rowScale(int(max(wardSlot,0.)));
+    float plane=mix(rowScale(int(max(wardSlot,0.))),walkPlane.x,abs(spiritSide));
     color=mix(color,phantom.rgb,phantom.a*focus*openView(chairs,rails,plane));
   }
   vec4 passing=vec4(0.);
@@ -3866,9 +3876,16 @@ class Walker {
     mat.extensions.derivatives=true;
     mat.forceSinglePass=true;
     this.mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
+    // A queued pose alone isn't a sighting. Latch it only when the
+    // visible flash is rendered in the driver's forward view.
+    this.mesh.onAfterRender=()=>{
+      if(this.flashTarget)this.flashTarget.revealed=true;
+      this.flashTarget=null;
+    };
     scene.add(this.mesh);
   }
   draw(person,view,state,rear,rank=0){
+    this.flashTarget=null;
     const mode=state.mode==='paused'?state.pausedFrom:state.mode;
     const elapsed=state.mode==='paused'?state.pausedAt:state.elapsed;
     const lined=!rear&&['queue','pickup','dismiss'].includes(mode);
@@ -3912,12 +3929,16 @@ class Walker {
     u.actor.value=this.images['cast'+id+'-'+frame];
     u.crop.value.set(0,0,1,1);
     const wave=id>=6&&calling&&Math.sin(t*2.43+person.phase)>.21;
+    u.center.value.fromArray((walking?strideFaceCenter:faceCenter)[id]);
     if(picking||walking||wave){
       const info=boardingCast[id];
       const clock=picking?approach:t-state.shiftAt;
       const plan=picking?state.walkIn:queueWalk;
       const fr=wave?0:frontPose(id,clock,plan.beats);
       const [l,T,r,b,anchor]=info.frames[fr];
+      // The second flash can land on the opposite stride.
+      const eyes=walking&&walkEyes[id]?.[fr-5];
+      if(eyes)u.center.value.set((anchor-l+(eyes[0]-96)*(b-T)/1000)/(r-l),1-eyes[1]/1000-.012);
       u.actor.value=this.images['poses'+id];
       u.crop.value.set(l/info.w,1-b/info.h,(r-l)/info.w,(b-T)/info.h);
       mesh.scale.x=height*(r-l)/(b-T)*(id===2&&fr===6?-1:1);
@@ -3931,7 +3952,6 @@ class Walker {
       }
     }
     u.form.value=this.images[faceNames[form]];
-    u.center.value.fromArray((walking?strideFaceCenter:faceCenter)[id]);
     u.faceWidth.value=.184*.65*height/Math.abs(mesh.scale.x);
     u.face.value.fromArray(faceUV[form]);
     let hint=0;
@@ -3943,14 +3963,17 @@ class Walker {
       // A second short glimpse is possible as the line finishes moving.
       const second=THREE.MathUtils.smoothstep(elapsed,.805,.827)*(1-THREE.MathUtils.smoothstep(elapsed,.914,.95));
       hint=Math.max(flash,second);
-      if(hint>.55&&state.mode==='queue'&&!state.rosterOpen&&!document.hidden){
+      if(hint>0){
         // A scheduled flash outside the driver's view is not a sighting.
         // Test the centre of the actual face against the clear windscreen.
         const pt=this.screenFace.set(u.center.value.x-.5,u.center.value.y-.5,0)
           .multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position).project(view);
         const fx=(pt.x+1)*836,fy=(1-pt.y)*470.5;
-        if(pt.z>=-1&&pt.z<=1&&fx>145&&fx<1288&&fy>90&&fy<532&&
-           !(Math.abs(fx-mirrorX)<136&&fy<155))person.revealed=true;
+        const visible=pt.z>=-1&&pt.z<=1&&fx>145&&fx<1288&&fy>90&&fy<532&&
+          !(Math.abs(fx-mirrorX)<136&&fy<155);
+        if(!visible||hint<=.55)hint=0;
+        else if(state.mode==='queue'&&!state.rosterOpen&&!document.hidden)
+          this.flashTarget=person;
       }
     }
     u.show.value=hint;u.supernatural.value=isGhost?hint:0;
@@ -4172,7 +4195,7 @@ class NightRoad {
       aisleWalk:{value:images.aisleWalk},walkPlane:{value:new THREE.Vector2()},walk:{value:new THREE.Vector4()},gait:{value:new THREE.Vector4()},
       riders:{value:Array.from({length:mirrorCapacity},()=>new THREE.Vector4())},
       settle:{value:new Float32Array(mirrorCapacity)},wardPose:{value:new THREE.Vector4()},
-      focus:{value:0},wardTime:{value:0},wardSlot:{value:-1},disguise:{value:0}},glassFS,1,true);
+      focus:{value:0},wardTime:{value:0},wardSlot:{value:-1},spiritSide:{value:0},disguise:{value:0}},glassFS,1,true);
     this.steering=new SteeringWheel(images.steering);
     this.entrance=new BusEntrance(images,this.u.noiseMap);
     this.roadThreat=new RoadThreat(this,images);
@@ -4500,17 +4523,18 @@ function clearBus(){
 function ghostCount(p){
   return p.extra?.intruders.length||0;
 }
-function addIntruder(form,unseen=false,carrier=null){
+function addIntruder(form,source=null){
   const p=state;
   // A new arrival never restarts the first intruder's deadline.
   if(!p.extra)p.extra={intruders:[],remaining:wardSeconds,age:0};
-  // Keep the paid seat even when the carrier has already left the doorway.
-  // A delayed arrival may be triggered after the queue has advanced.
-  const host=unseen?(p.register.at(-1)??null):null;
-  const rider=unseen?null:reserveMirrorSeat(p,p.person);
-  p.extra.intruders.push({form,unseen,host,carrier,rider});
+  // Capture one specific boarding event. Two identical actors in different
+  // queues must never share the same ward target, even after the bus leaves.
+  const rider=source?.revealed===true?reserveMirrorSeat(p,source):null;
+  const carrier=rider?null:source;
+  const host=rider?null:(carrier?.fare??p.register.at(-1)??null);
+  p.extra.intruders.push({form,host,carrier,rider});
   p.amulet.strike();toast('');
-  audio.cue(unseen?'stowaway':'intruder');
+  audio.cue(rider?'intruder':'stowaway');
   busHUD();
 }
 function checkIntrusion(dt){
@@ -4519,19 +4543,19 @@ function checkIntrusion(dt){
   p.intrusionIn-=dt;
   if(p.intrusionIn>0)return;
   p.intrusionIn=null;
-  addIntruder(Math.floor(Math.random()*4),true);
+  addIntruder(Math.floor(Math.random()*4));
 }
 function board(){
   const p=state,c=p.person;
-  if(c.ghost&&c.revealed){addIntruder(c.form);return}
-  if(c.ghost){
-    // Without a visible warning this fare belongs to a real passenger.
-    // Keep the paid seat and attach a separate spirit one beat later.
-    c.ghost=false;
-    p.anomalies.add(c);
-  }
+  // At the reader only a face that actually changed can be a disguise.
+  // An offscreen queue ghost becomes a human with a separate stowaway.
+  const planned=c.ghost;
+  c.ghost=c.revealed===true;
+  if(c.ghost){addIntruder(c.form,c);return}
+  if(planned)p.anomalies.add(c);
   p.passengers++;
-  p.register.push(reserveMirrorSeat(p,{seat:p.passengers,id:c.id,stop:c.name,num:p.index+1,dead:false}));
+  c.fare=reserveMirrorSeat(p,{seat:p.passengers,id:c.id,stop:c.name,num:p.index+1,dead:false});
+  p.register.push(c.fare);
   if(!p.extra)toast('乘客已上車',1.17);
   audio.cue('pickup');busHUD();
 }
@@ -4542,16 +4566,19 @@ function replaceWard(){
   // Remove the most recent arrival first, including a ghost still at the reader.
   const banished=p.extra.intruders.pop();
   const {carrier,rider,form,host}=banished;
-  const atDoor=p.mode==='pickup'&&doorwayClock(p)<3.44;
-  if(banished.unseen){
+  // Through the turn and first strides the rider is still in front of
+  // the driver. Later, wait for the back view instead of an empty seat.
+  const atDoor=p.mode==='pickup'&&doorwayClock(p)<4.22;
+  const inMirror=target=>Math.max(p.time,(target?.aisleAt??-1)+.16);
+  if(!rider){
     if(carrier&&carrier===p.person&&atDoor){
       // The extra has its own layer. Neither the fare holder nor their
       // shadow is removed or delayed while it burns off their shoulder.
       carrier.release={at:p.time,form,rate:Math.max(1,1.91/(4.75-doorwayClock(p)))};
     }else{
-      p.wardVision={at:p.time,host,form};
+      p.wardVision={at:inMirror(host),host,form};
     }
-  }else if(rider?.ghost&&rider.revealed){
+  }else{
     // Only an actual apparition in the queue loses its own disguise.
     rider.banishedAt=p.time;
     if(atDoor&&rider===p.person){
@@ -4559,7 +4586,7 @@ function replaceWard(){
       // No living passenger is added to the shot.
       p.remnant={at:p.time,form,rate:1.04,disguise:true};
     }else if(!p.wardVision){
-      p.wardVision={at:p.time,host:rider,form,disguise:true};
+      p.wardVision={at:inMirror(rider),host:rider,form,disguise:true};
     }
   }
   p.wardUsed++;p.wardAt=p.time;
