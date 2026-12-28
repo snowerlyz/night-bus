@@ -432,7 +432,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       <div id="eyebrow"></div><h2 id="heading"></h2>
       <div id="instructions" hidden>
         <p>每關 18 站，每站 1～5 人。看到候車提示，點「煞車」靠站。停妥後自動開門，乘客依序上車。排到隊首的鬼會短暫現形。</p>
-        <p>停站時按「加速」關門，再按一次提早離站。還沒離站就能按「煞車」重開。擋下的鬼會撲窗，滑落後才能接下一位。漏載的活人下關會變成鬼。</p>
+        <p>停站時按「加速」關門，再按一次提早起步。起步後只要前門還在月台範圍內，按「煞車」就能停妥重開。擋下的鬼會撲窗，滑落後才能接下一位。漏載的活人下關會變成鬼。</p>
         <p>上車前變過臉的就是鬼，換符會讓本人消失。沒變過臉的是活人，若車上多出一人，換符只會驅走他身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
         <p>發車或行駛中發現異常後有 5 秒換符。多隻鬼共用倒數，逾時全車遇害。<strong>路中央的鬼影浮現半秒後，等「閃避」亮起再按 E 或點按鈕</strong>，否則牠會破窗撲進來。</p>
         <div class="helpKeys">
@@ -2660,13 +2660,15 @@ function planPlatformWalk(p){
   const side=turnSides[person.id];
   const doorX=busPath(p.s)+side*c+cv.turnDepth*s;
   const doorS=p.s+cv.turnDepth*c-side*s;
-  const metres=Math.hypot(person.s-doorS,routeX(person.s)+person.x-doorX);
+  const startS=person.waitingSpot?.along??person.s;
+  const startX=routeX(startS)+(person.waitingSpot?.x??person.x);
+  const metres=Math.hypot(startS-doorS,startX-doorX);
   const elderly=person.id===3||person.id===7;
   const pace=elderly?1.17:1.36;
   const duration=Math.max(.86,metres/pace+.18);
   const count=Math.max(2,Math.round(duration/(elderly?.54:.49)));
   const beats=Array.from({length:count},(_,i)=>(i+.5)*duration/count);
-  return {doorX,doorS,duration,metres,beats,delay:duration-boardingTiming.entry};
+  return {startS,startX,doorX,doorS,duration,metres,beats,delay:duration-boardingTiming.entry};
 }
 // A brief weight transfer at each end, with a steady walking pace in
 // between. A smoothstep across the entire path makes the middle too fast.
@@ -3135,11 +3137,11 @@ function stepWindowGhost(dt){
   $('lineBar').style.transform='scaleX('+Math.max(0,1-g.age/T.end)+')';
   if(g.age<T.end)return;
   p.windowGhost=null;
-  p.person.fled=true;
+  p.person.fled=true;p.ghosts++;
   if(g.reopen&&moreInLine()){
     // The rejected ghost is gone. Count it once, release its walking
     // position and let the next passenger step forward as the door opens.
-    p.ghosts++;p.cursor++;p.heldAt=null;
+    p.cursor++;p.heldAt=null;
     beginQueue(true);return;
   }
   passStop();
@@ -4657,7 +4659,7 @@ const wardSeconds=5;
 const pad=n=>String(n).padStart(2,'0');
 function clearBus(){
   audio.stopHowl();
-  Object.assign(state,{register:[],leftBehind:[],line:[],previousLine:[],cursor:0,doorStarted:null,closeFrom:0,pullingIn:false,pausedFrom:null,extra:null,wardVision:null,remnant:null,rot:0,wardUsed:0,wardAt:-10,rosterOpen:false,
+  Object.assign(state,{register:[],leftBehind:[],line:[],previousLine:[],berth:null,cursor:0,doorStarted:null,closeFrom:0,pullingIn:false,pausedFrom:null,extra:null,wardVision:null,remnant:null,rot:0,wardUsed:0,wardAt:-10,rosterOpen:false,
     aisleRider:null,windowGhost:null,threat:null,ambushes:new Map(),openFrom:0,departNow:false,intrusionIn:null,delivered:0,anomalies:new Set()});
   $('evade').hidden=true;
   delete $('console').dataset.run;
@@ -4750,12 +4752,13 @@ function replaceWard(){
 function busHUD(){
   const p=state,count=ghostCount(p),danger=count>0;
   const panel=$('console');
-  const key=[p.level,p.index,p.passengers,count].join('/');
+  const index=p.berth?.index??p.index,stop=BUS_STOPS[index];
+  const key=[p.level,index,p.passengers,count].join('/');
   if(panel.dataset.run!==key){
     panel.dataset.run=key;
     $('nightNo').textContent='第 '+p.level+' 關';
-    $('stopNum').textContent=p.person?pad(p.index+1):'終';
-    $('stopName').textContent=p.person?.name||'中央大道';
+    $('stopNum').textContent=stop?pad(index+1):'終';
+    $('stopName').textContent=stop?.name||'中央大道';
     $('regCount').textContent=pad(p.passengers);
     $('onCount').textContent=pad(p.passengers+count);
     $('stage').classList.toggle('danger',danger);
@@ -4997,7 +5000,7 @@ function dealRoute(echoes=[]){
 }
 function enterStop(i){
   const p=state;
-  p.index=i;p.line=p.people[i]||[];p.cursor=0;p.person=p.line[0]||null;
+  p.berth=null;p.index=i;p.line=p.people[i]||[];p.cursor=0;p.person=p.line[0]||null;
   p.boarded=false;p.lineShift=false;p.pullingIn=false;p.closeAfter=false;
   p.doorStarted=null;p.openFrom=0;p.closeFrom=0;p.departNow=false;
   p.heldAt=null;p.walkIn=null;p.closingAt=null;p.queueFlow=null;p.windowGhost=null;p.reopenAfterGhost=false;
@@ -5011,48 +5014,75 @@ function finishStop(){
     const slot=queueSlot(p,person,0);
     person.waitingSpot={along:person.s+slot*queueSpacing,x:person.x-.022*slot};
   }
-  if(p.previous&&p.heldAt!=null){
+  if(p.previous&&!p.previous.fled&&p.heldAt!=null){
     // Preserve the approach point in world space when the bus pulls away.
     const f=walkFraction(p.heldAt,p.walkIn);
     const step=entryPosition(p.previous.id,doorwayClock(p,p.heldAt));
     const yaw=Math.atan((busPath(p.s+6)-busPath(p.s-1))/7);
     const doorS=p.s+step.depth*Math.cos(yaw)-step.side*Math.sin(yaw);
     const doorX=busPath(p.s)+step.side*Math.cos(yaw)+step.depth*Math.sin(yaw);
-    const along=p.previous.s+(doorS-p.previous.s)*f;
-    const x=routeX(p.previous.s)+p.previous.x;
-    p.previous.waitingSpot={along,x:x+(doorX-x)*f-routeX(along)};
+    const {startS,startX}=p.walkIn;
+    const along=startS+(doorS-startS)*f;
+    p.previous.waitingSpot={along,x:startX+(doorX-startX)*f-routeX(along)};
   }
-  enterStop(p.index+1);change('play');hud();
+  // The driving target can advance before the door has cleared the kerb.
+  // Keep the original queue, including any unfinished steps, until then.
+  const cursor=p.cursor+Number(!!(p.person?.taken||p.person?.fled));
+  const berth=p.mode==='play'?null:{
+    index:p.index,line:p.line,cursor,flow:p.queueFlow,
+    end:BUS_STOPS[p.index].s+platformEnd-cv.entryDepth
+  };
+  enterStop(p.index+1);p.berth=berth;
+  change('play');hud();
 }
-function noteLeft(c,slot){
+function clearPassedBerth(p){
+  if(!p.berth||p.s<p.berth.end)return;
+  leaveLine(p.berth);
+  p.berth=null;
+}
+function stopAgain(p){
+  const {index,line,cursor,flow}=p.berth;
+  enterStop(index);
+  p.line=line;p.cursor=cursor;p.queueFlow=flow;
+  // The leader walks from the real curb position to the relocated door.
+  // Followers resume their old stride clocks rather than starting over.
+  for(let i=cursor+1;i<line.length;i++)delete line[i].waitingSpot;
+  p.previousLine=[];p.previous=null;
+  beginQueue();
+}
+function noteLeft(c,slot,index){
   const p=state;
   if(c.ghost){p.ghosts++;return}
-  const row={id:c.id,num:p.index+1,stop:c.name,slot:slot+1,form:c.form};
+  const row={id:c.id,num:index+1,stop:c.name,slot:slot+1,form:c.form};
   p.leftBehind.push(row);p.missed=p.leftBehind.length;
 }
-function leaveLine(){
+function leaveLine({cursor,line,index}){
+  if(cursor>=line.length)return;
   const p=state,old=p.missed;
-  for(let i=p.cursor;i<p.line.length;i++)noteLeft(p.line[i],i);
-  const missed=p.missed-old,avoided=p.line.length-p.cursor-missed;
+  for(let i=cursor;i<line.length;i++)noteLeft(line[i],i,index);
+  const missed=p.missed-old,avoided=line.length-cursor-missed;
   toast([missed?'漏載 '+missed+' 人':'',avoided?'避開 '+avoided+' 隻鬼':''].filter(Boolean).join('　·　'));
   audio.cue(missed?'miss':'pass');
 }
-function passStop(){leaveLine();finishStop()}
+function passStop(){
+  if(state.mode==='play')leaveLine(state);
+  finishStop();
+}
 function doorControls(){
   const p=state,leaving=p.mode==='dismiss';
-  $('linePos').textContent=(p.cursor+1)+' / '+p.line.length;
+  $('linePos').textContent=!p.person?'':(p.cursor+1)+' / '+p.line.length;
   const closing=p.closingAt!=null;
   $('doorStatus').textContent=p.windowGhost||p.reopenAfterGhost?
-    ((p.windowGhost?.reopen||p.reopenAfterGhost)&&moreInLine()?'滑落後開門':'等待鬼影滑落'):leaving?'準備離站':closing?'車門關閉中':p.closeAfter?'等乘客通過':'乘客上車中';
+    ((p.windowGhost?.reopen||p.reopenAfterGhost)&&moreInLine()?'滑落後開門':'等待鬼影滑落'):leaving?'準備離站':closing?'車門關閉中':p.closeAfter?'等乘客通過':p.person?'乘客上車中':'本站無人候車';
   if(leaving)$('lineBar').style.transform='scaleX(1)';
 }
 function beginQueue(shift=false){
   const p=state;
   // Reversing the hinges during closure must not advance the line.
   const reopening=p.mode==='dismiss',opening=reopening?doorFraction(p):0;
-  p.speed=0;p.boarded=false;p.lineShift=shift;p.person=p.line[p.cursor];
+  p.speed=0;p.boarded=false;p.lineShift=shift;p.person=p.line[p.cursor]??null;
   p.pullingIn=false;p.closingAt=null;
-  if(p.heldAt==null)p.walkIn=planPlatformWalk(p);
+  if(p.person&&p.heldAt==null)p.walkIn=planPlatformWalk(p);
   change('queue');toast('');
   p.closeAfter=false;doorControls();
   if(!shift||reopening){
@@ -5082,7 +5112,7 @@ function closeDoor(){
     p.reopenAfterGhost=false;
     if(p.windowGhost){
       p.windowGhost.reopen=false;p.departNow=true;doorControls();
-    }else if(doorFraction(p)===0&&!p.person.ghost)passStop();
+    }else if(doorFraction(p)===0&&!p.person?.ghost)passStop();
     else p.departNow=true;
     return;
   }
@@ -5107,7 +5137,7 @@ function reopenDoor(){
   if(p.rosterOpen)return;
   if(p.windowGhost){
     p.windowGhost.reopen=true;p.departNow=false;doorControls();
-  }else if(p.mode==='dismiss'&&p.person.ghost){
+  }else if(p.mode==='dismiss'&&p.person?.ghost){
     // Once barred, the ghost must finish its strike even if the brake
     // is pressed before the folding doors have closed completely.
     p.reopenAfterGhost=true;p.departNow=false;doorControls();
@@ -5141,13 +5171,18 @@ function stepQueue(dt){
   // A suspended approach resumes only when the door is open again.
   if(state.queueFlow&&state.queueFlow.leader!==state.person)stepQueueFlow(state,dt);
   if(state.mode==='dismiss'){
-    if(state.person.ghost&&doorFraction(state)===0){
+    if(state.person?.ghost&&doorFraction(state)===0){
       stepWindowGhost(dt);
       return;
     }
     const deadline=state.departNow ? .62 : departureSeconds;
     $('lineBar').style.transform='scaleX('+Math.max(0,1-state.elapsed/deadline)+')';
     if(state.elapsed>=deadline&&doorFraction(state)===0)passStop();
+    return;
+  }
+  if(!state.person){
+    // The driver can stop twice at an empty platform, too.
+    if(state.elapsed>=2.4){foldDoor();waitForDeparture();state.departNow=true}
     return;
   }
   if(state.elapsed>=boardingLead&&entryOpenness(state)>=1){
@@ -5331,7 +5366,8 @@ function pedal(code){
   if(brakeKeys.includes(code)){
     state.gasUntil=0;
     state.brakeUntil=state.time+.22;
-    if(inApproach(distance()))state.pullingIn=true;
+    clearPassedBerth(state);
+    if(state.berth||inApproach(distance()))state.pullingIn=true;
   }else{
     state.brakeUntil=0;
     state.gasUntil=state.time+.72;
@@ -5353,6 +5389,10 @@ function hud(){
   let msg='';
   if(state.mode==='play'&&toastTime<=0&&!state.extra&&!state.threat){
     if(state.pullingIn)msg='正在靠站　·　停妥自動開門';
+    else if(state.berth){
+      const count=state.berth.line.length-state.berth.cursor;
+      msg=(count?'還有 '+count+' 人候車':'仍在站內')+'　·　煞車可重開車門';
+    }
     else if(inApproach(d))msg=state.line.length+' 人候車　·　點煞車靠站';
     else if(state.braking&&state.speed===0)msg='尚未到站　·　鬆開煞車繼續行駛';
     else if(!state.person&&state.s>=terminal.start)msg='中央大道終點站　·　自動靠站';
@@ -5373,12 +5413,14 @@ function tick(dt){
   const lastSpeed=p.speed;
   if(['slain','won','crashed'].includes(p.mode))return;
   if(p.mode==='play'){
+    clearPassedBerth(p);
     checkIntrusion(dt);
     roadEncounter(dt);
     if(p.mode==='breach')return;
     const d=distance();
     const brakePressed=brakeKeys.some(code=>keys.has(code))||p.time<p.brakeUntil;
-    if(brakePressed&&inApproach(d))p.pullingIn=true;
+    if(brakePressed&&(p.berth||inApproach(d)))p.pullingIn=true;
+    const stoppingAgain=p.pullingIn&&p.berth;
     const braking=brakePressed||p.pullingIn;
     const gas=keys.has('KeyW')||keys.has('ArrowUp')||p.time<p.gasUntil;
     const docking=!p.person&&p.s>=terminal.start;
@@ -5388,14 +5430,21 @@ function tick(dt){
     const cruise=p.threat?30:p.gas?62:d<33&&d>1?21:40;
     const remaining=Math.max(0,p.end-p.s);
     const gap=Math.max(0,d-boardingMark);
-    const target=p.pullingIn?Math.min(clamp(p.speed,18,30),Math.sqrt(2*4.5*gap)*3.6):
+    const target=stoppingAgain?0:p.pullingIn?Math.min(clamp(p.speed,18,30),Math.sqrt(2*4.5*gap)*3.6):
       braking?0:docking?Math.min(cruise,Math.sqrt(2*3.4*remaining)*3.6):cruise;
     p.braking=braking||(docking&&target<p.speed);
-    const rate=target>p.speed?12:braking?38:p.threat?23:15.8;
+    // A tap before the door crosses the end of the platform commits to
+    // stopping. Brake harder near the edge, never roll back to the mark.
+    const room=stoppingAgain?Math.max(0,p.berth.end-p.s-.01):0;
+    const rate=stoppingAgain?Math.max(38,p.speed*p.speed/(7.2*Math.max(.01,room))):
+      target>p.speed?12:braking?38:p.threat?23:15.8;
     p.speed+=clamp(target-p.speed,-rate*dt,rate*dt);
     const travel=p.speed*dt/3.6;
-    p.s+=p.pullingIn?Math.min(gap,travel):travel;
-    if(p.pullingIn&&gap-travel<.035){
+    p.s+=stoppingAgain?Math.min(room,travel):p.pullingIn?Math.min(gap,travel):travel;
+    clearPassedBerth(p);
+    if(stoppingAgain){
+      if(p.speed===0)stopAgain(p);
+    }else if(p.pullingIn&&gap-travel<.035){
       // A late brake can leave the bus closer than the normal berth.
       // Keep the real stopping point and all platform coordinates intact.
       beginQueue();
