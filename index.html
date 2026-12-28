@@ -3438,19 +3438,20 @@ vec4 softBody(vec2 uv,float bias){
   }
   return vec4(sum.rgb/max(sum.a,.001),sum.a/16.);
 }
-vec4 fadeSpirit(vec2 p,float t,float bias){
+vec4 fadeSpirit(vec2 p,float t,float bias,float visibleDepth){
   if(t<=.19||t>=1.91||abs(p.x)>.29||abs(p.y-.5)>.548)return vec4(0.);
   float rise=smoothstep(.19,.48,t);
   float ash=smoothstep(.99,1.86,t);
   // Two small breaths on the existing cries. The feet stay planted.
   float breath=sin(14.*(t-.4))*smoothstep(.32,.53,t)*(1.-smoothstep(1.1,1.51,t));
   float chest=1.-smoothstep(.14,.59,p.y);
-  p.x-=chest*(.005*breath+.0013*sin(40.*t));
-  p.y+=chest*(.008*breath-.012*ash);
+  p.x-=chest*(.0022*breath+.0006*sin(40.*t));
+  p.y+=chest*(.003*breath-.005*ash);
   vec2 uv=vec2(.5+2.*p.x,p.y);
   vec3 mist=texture2D(noiseMap,uv*vec2(.175,.34)+vec2(0.,t*.027)).rgb;
-  // Break up the hem first. Only detached ash drifts upward.
-  float loss=1.56*ash-.30-(1.-p.y)+.27*(mist.b-.5)+.18*(mist.g-.5);
+  // Start at the bottom of the visible body, even when the legs fall
+  // below the mirror or the driver's field of view.
+  float loss=1.56*ash-.30-(1.-p.y/visibleDepth)+.27*(mist.b-.5)+.18*(mist.g-.5);
   float trail=smoothstep(-.17,.15,loss)*smoothstep(0.,.15,ash);
   uv+=vec2(.045*(mist.g-.5),.038*mist.b)*trail;
   vec4 body=softBody(uv,bias);
@@ -3481,19 +3482,22 @@ vec3 wardReflection(vec2 m){
   color+=vec3(.014,.028,.031);
   float flicker=.24*exp(-19.*abs(t-.31));
   vec2 head=vec2(seatSide*.53,.552+.004*sin(t*5.));
-  // Leave the full length of the silhouette inside the glass. A disguised
-  // ghost dissolves where it sat, a hidden one appears behind its host.
-  float centre=disguise>.5?head.x:seatSide*(.09+.075*(1.-rise));
-  vec2 bodyPos=(p-vec2(centre,.066+.017*(1.-rise)))/.875;
+  // Use the rider's portrait scale, including its small transparent
+  // margins. The glass crops both figures at the shoulders.
+  vec2 portrait=vec2(2.56,3.938);
+  float height=portrait.y*.97;
+  float centre=disguise>.5?head.x:seatSide*(-.33+.12*(1.-rise));
+  float crown=head.y-height*.12+.017*(1.-rise);
+  vec2 bodyPos=(p-vec2(centre,crown))/height;
   color+=vec3(.17,.24,.27)*flicker;
   // At mirror scale the texture is already heavily minified.
-  vec4 phantom=fadeSpirit(bodyPos,t,.75);
+  vec4 phantom=fadeSpirit(bodyPos,t,.75,(1.-crown)/height);
   phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
   color=mix(color,phantom.rgb,phantom.a);
   // Draw the actual fare holder last, with no burn mask and no
   // transformation into a ghost. Only the light on their coat changes.
   if(seatSide!=0.){
-    vec2 pos=(p-head)/vec2(2.56,3.938);
+    vec2 pos=(p-head)/portrait;
     vec2 humanUV=pos+vec2(livingEyes.x,1.-livingEyes.y);
     vec4 human=cutout(living,humanUV);
     if(disguise>.5)human.rgb=texture2D(living,vec2(humanUV.x,1.-humanUV.y),1.92).rgb;
@@ -3519,17 +3523,18 @@ vec3 wardReflection(vec2 m){
 class ShoulderGhost {
   constructor(scene,images,noiseMap){
     this.images=images;
-    this.u={noiseMap,spirit:{value:images.aisle0},wardTime:{value:0}};
+    this.u={noiseMap,spirit:{value:images.aisle0},wardTime:{value:0},visibleDepth:{value:1}};
     const mat=new THREE.ShaderMaterial({
       uniforms:this.u,transparent:true,depthTest:false,depthWrite:false,
       vertexShader:`varying vec2 st;
         void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec2 st;
         uniform sampler2D noiseMap;
+        uniform float visibleDepth;
         ${apparitionFS}
         void main(){
           vec2 p=vec2((st.x-.5)*.58,.5+(.5-st.y)*1.096);
-          gl_FragColor=fadeSpirit(p,wardTime,2.35);
+          gl_FragColor=fadeSpirit(p,wardTime,2.35,visibleDepth);
         }`
     });
     this.mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
@@ -3543,19 +3548,20 @@ class ShoulderGhost {
     mesh.visible=t>.19&&t<1.91;
     if(!mesh.visible)return;
     const sm=THREE.MathUtils.smoothstep;
-    // Anchor the full-length figure at the door as the rider moves away.
-    // Leave space for soft edges above the head and below both feet.
+    // The ward holds the apparition at the passenger's original depth.
+    // Keep their projected height even when their feet are out of frame.
     if(fx.origin==null){
-      const size=clamp(height*.59,608,672);
       fx.origin={
-        x:fx.disguise?clamp(x-48,1230,1390):clamp(x-243,1015,1088),
-        y:clamp(top+height*.05,115,795-size),size
+        x:fx.disguise?x:clamp(x-height*.20,1015,1080),
+        y:top,size:height
       };
     }
     const {x:cx,y:cy,size}=fx.origin;
     const lift=sm(t,.19,.56);
     const reveal=fx.disguise?0:62*(1-lift);
-    mesh.position.set(cx+reveal-836,470.5-cy-size*.5-10*(1-lift),0);
+    const y=cy+10*(1-lift);
+    mesh.position.set(cx+reveal-836,470.5-y-size*.5,0);
+    this.u.visibleDepth.value=clamp((941-y)/size,.1,1);
     mesh.scale.set(size*.58,size*1.096,1);
     this.u.spirit.value=this.images['aisle'+fx.form];
     this.u.wardTime.value=t;
