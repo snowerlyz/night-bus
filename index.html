@@ -431,9 +431,9 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
     <section>
       <div id="eyebrow"></div><h2 id="heading"></h2>
       <div id="instructions" hidden>
-        <p>每關 18 站，每站 1～5 人。看到候車提示，點「煞車」靠站。停妥後自動開門，乘客依序上車。排到隊首的鬼會短暫現形。</p>
+        <p>每關 18 站，每站 1～5 人。點「煞車」靠站，停妥後自動開門。<strong>同一趟見過的臉，在別站再出現一定是鬼。</strong>陌生面孔也要留意有沒有變臉。</p>
         <p>停站時按「加速」關門，再按一次提早起步。起步後只要前門還在月台範圍內，按「煞車」就能停妥重開。擋下的鬼會撲窗，滑落後才能接下一位。漏載的活人下關會變成鬼。</p>
-        <p>上車前變過臉的就是鬼，換符會讓本人消失。沒變過臉的是活人，若車上多出一人，換符只會驅走他身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
+        <p>重複的臉或上車前變過臉的都是鬼。按 L 查名冊。換符會驅走冒牌者，原乘客仍在車上。若鬼跟著活人上車，換符只驅走身後的鬼。<strong>一張符只能制服一隻鬼。</strong>按 R 或點駕駛旁的符袋，換到車上人數和登記相符。</p>
         <p>發車或行駛中發現異常後有 5 秒換符。多隻鬼共用倒數，逾時全車遇害。<strong>路中央的鬼影浮現半秒後，等「閃避」亮起再按 E 或點按鈕</strong>，否則牠會破窗撲進來。</p>
         <div class="helpKeys">
           <span><kbd>空白鍵</kbd> 或 <kbd>S</kbd> 煞車</span>
@@ -4660,7 +4660,7 @@ const pad=n=>String(n).padStart(2,'0');
 function clearBus(){
   audio.stopHowl();
   Object.assign(state,{register:[],leftBehind:[],line:[],previousLine:[],berth:null,cursor:0,doorStarted:null,closeFrom:0,pullingIn:false,pausedFrom:null,extra:null,wardVision:null,remnant:null,rot:0,wardUsed:0,wardAt:-10,rosterOpen:false,
-    aisleRider:null,windowGhost:null,threat:null,ambushes:new Map(),openFrom:0,departNow:false,intrusionIn:null,delivered:0,anomalies:new Set()});
+    aisleRider:null,windowGhost:null,threat:null,ambushes:new Map(),openFrom:0,departNow:false,intrusionIn:null,delivered:0,anomalies:new Set(),boardedFaces:new Map()});
   $('evade').hidden=true;
   delete $('console').dataset.run;
   $('cut').style.opacity='0';
@@ -4678,7 +4678,7 @@ function addIntruder(form,source=null){
   if(!p.extra)p.extra={intruders:[],remaining:wardSeconds,age:0};
   // Capture one specific boarding event. Two identical actors in different
   // queues must never share the same ward target, even after the bus leaves.
-  const rider=source?.revealed===true?reserveMirrorSeat(p,source):null;
+  const rider=source?.ghost?reserveMirrorSeat(p,source):null;
   const carrier=rider?null:source;
   const host=rider?null:(carrier?.fare??p.register.at(-1)??null);
   p.extra.intruders.push({form,host,carrier,rider});
@@ -4696,10 +4696,13 @@ function checkIntrusion(dt){
 }
 function board(){
   const p=state,c=p.person;
-  // At the reader only a face that actually changed can be a disguise.
-  // An offscreen queue ghost becomes a human with a separate stowaway.
+  // The same face at a later stop is conclusive even if the driver braked
+  // too late to see the flash. Keep the first ticket and its seat intact.
+  const prior=p.boardedFaces.get(c.id);
+  if(prior===c)return;
+  p.boardedFaces.set(c.id,c);
   const planned=c.ghost;
-  c.ghost=c.revealed===true;
+  c.ghost=!!(c.repeat||c.echo||c.revealed||prior);
   if(c.ghost){addIntruder(c.form,c);return}
   if(planned)p.anomalies.add(c);
   p.passengers++;
@@ -4966,37 +4969,118 @@ function saveNight(){
   nextNight={level:state.level+1,echoes:state.leftBehind.map(({id,num,slot,form})=>({id,num,slot,form}))};
   try{localStorage.setItem(checkpointKey,JSON.stringify(nextNight))}catch{}
 }
-function dealRoute(echoes=[]){
-  const ids=castHeight.map((_,i)=>i),last=ids.map(()=>-20),sizes=shuffle([1,2,3,4,5,1,2,3,4,5,1,2,3,4,5,2,3,4]);
-  const tails=BUS_STOPS.map(()=>[]);
-  // Pack one casting at a time into the shortest queues. Every missed face
-  // returns exactly once and two identical actors never meet at a stop.
-  for(const id of [...new Set(echoes.map(e=>e.id))]){
-    const order=tails.map((_,i)=>i*5%tails.length).sort((i,j)=>tails[i].length-tails[j].length);
-    let n=0;
-    for(const echo of echoes)if(echo.id===id)tails[order[n++]].push(echo);
+// One night has one cast. Reserve an early face for the middle of a
+// later queue, then two fresh faces on either side of that impostor.
+function faceStops(copies){
+  const mixed=4+Math.floor(Math.random()*6);
+  const pool=BUS_STOPS.map((_,i)=>i).filter(i=>i!==mixed);
+  const take=ok=>{
+    const options=pool.filter(ok);
+    return pool.splice(pool.indexOf(options[Math.floor(Math.random()*options.length)]),1)[0];
+  };
+  const pairs=[[take(i=>i<=mixed-3),mixed],[mixed,take(i=>i>=mixed+3)],[mixed,take(i=>i>=mixed+3)]];
+  const sizes=BUS_STOPS.map((_,i)=>i===mixed?3:1);
+  // Concentrate some of the extra places at one stop without fixing its
+  // number or making a crowd a reliable indication of a particular face.
+  const total=castHeight.length+copies;
+  for(let n=BUS_STOPS.length+2;n<total;n++){
+    const options=sizes.map((n,i)=>i).filter(i=>sizes[i]<5);
+    const at=sizes[mixed]<5&&Math.random()<.18?mixed:options[Math.floor(Math.random()*options.length)];
+    pool.push(at);sizes[at]++;
   }
-  // Guarantee at least one mixed line with a living rider behind a ghost.
-  const mixed=sizes.findIndex((n,i)=>n>=3&&tails[i].length<=2);
-  return BUS_STOPS.map((stop,i)=>{
-    const tail=tails[i],n=Math.max(i===mixed?3:1,sizes[i]-tail.length);
-    // Least-recently seen faces go first. Reserve tomorrow's forced
-    // returns when a different actor can take the current slot.
-    const available=shuffle(ids.filter(id=>!tail.some(e=>e.id===id)));
-    const next=tails[i+1]||[];
-    const cost=id=>last[id]+(next.some(e=>e.id===id)?6:0)+(last[id]===i-1?60:0);
-    available.sort((a,b)=>cost(a)-cost(b));
-    const make=(id,ghost,echo=null)=>({
-      ...stop,id,ghost,echo,form:(maleCast.has(id)?2:0)+(echo?echo.form%2:Math.floor(Math.random()*2)),
-      phase:Math.random()*9,x:4.16,taken:false
-    });
-    const line=available.slice(0,n).map((id,k)=>make(id,
-      i===mixed&&k<3?k===1:Math.random()<.29));
-    if(n>=4&&!line.some(p=>p.ghost))line[Math.floor(Math.random()*n)].ghost=true;
-    for(const echo of tail)line.push(make(echo.id,true,echo));
-    for(const rider of line)last[rider.id]=i;
-    return line;
+  // Save a first encounter for the final stretch on most nights.
+  const singles=[];
+  if(copies<castHeight.length)singles.push(take(i=>i>=14));
+  if(copies+1<castHeight.length)singles.push(take(i=>i>=10));
+  // Matching the two sorted halves always separates a pair by at least
+  // three stops. Trade partners to spread the returns over the route.
+  pool.sort((a,b)=>a-b);
+  const half=pool.length/2;
+  for(let i=0;i<half;i++){
+    const j=i+half;
+    for(let k=0;k<16;k++){
+      const other=Math.floor(Math.random()*pool.length);
+      const mate=(other+half)%pool.length;
+      const gap=Math.abs(pool[other]-pool[i]),otherGap=Math.abs(pool[j]-pool[mate]);
+      if(gap<3||otherGap<3||other===j)continue;
+      const before=Math.abs(pool[i]-pool[j])+Math.abs(pool[other]-pool[mate]);
+      if(gap+otherGap>before&&Math.random()<.92)continue;
+      [pool[j],pool[other]]=[pool[other],pool[j]];
+    }
+  }
+  for(let i=0;i<half;i++)pairs.push([pool[i],pool[i+half]].sort((a,b)=>a-b));
+  return {mixed,groups:pairs.concat(singles.map(i=>[i]))};
+}
+function dealRoute(echoes=[]){
+  const lines=BUS_STOPS.map(()=>[]);
+  const debts=new Map(echoes.map(e=>[e.id,e]));
+  const legacy=debts.size!==echoes.length;
+  if(legacy)debts.clear();
+  const fresh=shuffle(castHeight.map((_,id)=>id).filter(id=>!debts.has(id)));
+  const copies=Math.max(debts.size,10+Math.floor(Math.random()*2.25));
+  const {mixed,groups}=faceStops(copies);
+  const pairs=shuffle([...debts.keys(),...fresh.splice(0,copies-debts.size)]);
+  // Keep the mixed-line ghost out of the reserved tail whenever possible.
+  const free=pairs.findIndex(id=>!debts.has(id));
+  if(free>0)[pairs[0],pairs[free]]=[pairs[free],pairs[0]];
+  const ids=pairs.concat(fresh);
+  const make=(i,id,ghost,echo=null)=>({
+    ...BUS_STOPS[i],id,ghost,echo,form:echo?.form??((maleCast.has(id)?2:0)+Math.floor(Math.random()*2)),
+    phase:Math.random()*9,x:4.16,taken:false
   });
+  // One unfamiliar face can also be a disguise. Keep the two living
+  // riders flanking the middle ghost out of the draw.
+  const suspect=shuffle(groups.map((g,i)=>i).filter(i=>i>2&&groups[i][0]>0))[0];
+  for(const [k,[first,second]] of groups.entries()){
+    const id=ids[k];
+    const disguise=k===suspect&&Math.random()<.72;
+    lines[first].push(make(first,id,disguise));
+    if(second!=null)lines[second].push(make(second,id,true,debts.get(id)));
+  }
+  // Older checkpoints can contain several tickets for one face. Deal
+  // each face across distinct stops first, then fit the new cast around
+  // those tails. At the old limit of 72 debts this leaves one free slot.
+  if(legacy){
+    const tails=lines.map(()=>[]);
+    for(const id of new Set(echoes.map(e=>e.id))){
+      const order=shuffle(lines.map((_,i)=>i)).sort((a,b)=>tails[a].length-tails[b].length);
+      let n=0;
+      for(const echo of echoes)if(echo.id===id){
+        const i=order[n++];
+        tails[i].push(make(i,id,true,echo));
+      }
+    }
+    for(const [i,tail] of tails.entries()){
+      const regular=lines[i].filter(c=>!tail.some(t=>t.id===c.id));
+      lines[i]=regular.slice(0,5-tail.length).concat(tail);
+    }
+  }
+  const seen=new Set();
+  for(const [i,line] of lines.entries()){
+    if(line.every(c=>c.echo)&&line.length<5){
+      // Keep returning souls behind someone, even at a one-person stop.
+      const id=shuffle(ids.slice()).sort((a,b)=>Number(seen.has(b))-Number(seen.has(a)))
+        .find(id=>!line.some(c=>c.id===id));
+      line.push(make(i,id,seen.has(id)));
+    }
+    shuffle(line);
+    line.sort((a,b)=>Number(!!a.echo)-Number(!!b.echo));
+    if(i===mixed){
+      const lead=line.filter(c=>!c.ghost),ghost=line.find(c=>c.ghost&&!c.echo);
+      if(lead.length>=2&&ghost){
+        const front=[lead[0],ghost,lead[1]];
+        lines[i]=front.concat(line.filter(c=>!front.includes(c)));
+      }
+    }
+    // Even a skipped stop counts. Reopening the same door never deals
+    // another encounter. A repeat remains a ghost if its flash was hidden.
+    for(const c of line){
+      c.repeat=seen.has(c.id);
+      if(c.repeat)c.ghost=true;
+      seen.add(c.id);
+    }
+  }
+  return lines;
 }
 function enterStop(i){
   const p=state;
@@ -5296,7 +5380,7 @@ function home(){
   updateMute();
 }
 function shuffle(a){
-  for(let i=a.length-1;i;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
   return a;
 }
 function start(){
