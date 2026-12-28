@@ -870,13 +870,14 @@ class DriveAudio {
         break;
       }
       case 'aisleStep':
+      case 'queueStep':
       case 'platformStep':
       case 'foot': {
         // Adapted from 武林萌主育成錄 3D (sound.js, step / landing38 / tap40).
         // The first steps approach the door. The last pass the driver.
         const right=beat%2===0;
-        const outside=name==='platformStep';
-        const strength=name==='aisleStep'?.44-.30*progress:outside?.27+.53*progress:[.62,.75,.91,1.19,1.03,.95,1,.97,.81,.56][beat];
+        const outside=name==='platformStep'||name==='queueStep';
+        const strength=name==='queueStep'?.21-.11*progress:name==='aisleStep'?.44-.30*progress:outside?.27+.53*progress:[.62,.75,.91,1.19,1.03,.95,1,.97,.81,.56][beat];
         const level=.21*(right?.96:1)*strength;
         const pan=(name==='aisleStep'?.16*(1-progress):outside?.61+.15*progress:[.75,.72,.70,.65,.59,.52,.46,.37,.29,.22][beat])+(right?.035:-.035);
         sound('noise',500,80,.9*level,0,.32,.002,pan,1,0,'lowpass');
@@ -2652,7 +2653,6 @@ function stepMotion(id,t){
 const boardingTiming={entry:.68,threshold:1.065,clear:1.65,tap:2.22,close:2.70,front:2.98,step:.56,end:4.96};
 // The curb-to-door walk runs in real seconds. The interior animation
 // keeps its own timecodes, including the step on the sill at 1.27 s.
-const queueWalk={duration:1,beats:[.25,.75]};
 function planPlatformWalk(p){
   const person=p.person;
   const yaw=Math.atan((busPath(p.s+6)-busPath(p.s-1))/7);
@@ -2677,8 +2677,48 @@ function walkFraction(seconds,plan){
   if(left<ramp)return 1-left*left/(2*ramp*cruise);
   return (t-ramp*.5)/cruise;
 }
-function slotOffset(p){
-  return p.shiftAt==null?0:1-walkFraction(p.time-p.shiftAt,queueWalk);
+// Build one plan per rider when the person at the head starts for the door.
+// Use the rider's own phase so reopening the door never rerolls a stride.
+const queueSpacing=1.19;
+function planQueueStep(person,turn){
+  const rand=randomStream(Math.floor(person.phase*1e7)+person.id*37139+turn*71597);
+  const elderly=person.id===3||person.id===7;
+  const pace=elderly?1.08+.12*rand():1.22+.21*rand();
+  const duration=queueSpacing/pace+.18;
+  return {duration,react:.16+.18*rand(),alternate:rand()<.5,
+    beats:[duration*(.21+.07*rand()),duration*(.70+.08*rand())]};
+}
+function beginQueueFlow(p){
+  if(p.queueFlow?.leader===p.person)return;
+  const moves=new Map();
+  p.queueFlow={leader:p.person,elapsed:0,moves};
+  // When stopping late, the lead rider may have to cross in front of
+  // the next rider. Give them time to step sideways out of the line.
+  let at=p.windowGhost?0:p.person.s-p.s<3.15?p.walkIn.duration-.39:.18;
+  let end=0;
+  for(let i=p.cursor+1;i<p.line.length;i++){
+    const person=p.line[i],plan=planQueueStep(person,p.cursor);
+    at=Math.max(at+plan.react,end+.08-plan.duration);
+    moves.set(person,{...plan,at,from:i-p.cursor});
+    end=at+plan.duration;
+  }
+}
+function queueSlot(p,person,rank){
+  const flow=p.queueFlow,move=flow?.moves.get(person);
+  return move?move.from-walkFraction(flow.elapsed-move.at,move):rank;
+}
+function stepQueueFlow(p,dt){
+  const flow=p.queueFlow;
+  if(!flow)return;
+  const prev=flow.elapsed;
+  flow.elapsed+=dt;
+  for(const move of flow.moves.values()){
+    if(prev>=move.at+move.duration||flow.elapsed<move.at)continue;
+    for(let i=0;i<move.beats.length;i++){
+      const beat=move.at+move.beats[i];
+      if(prev<beat&&flow.elapsed>=beat)audio.cue('queueStep',move.alternate?1-i:i,move.from/4);
+    }
+  }
 }
 function doorwayClock(p,seconds=p.elapsed){
   return seconds-(p.walkIn?.delay??0);
@@ -2723,6 +2763,7 @@ function doorFraction(p){
 }
 function stepBoarding(dt){
   const p=state,t=doorwayClock(p);
+  stepQueueFlow(p,dt);
   if(!p.person.ghost||p.person.banishedAt==null){
     if(t-dt<boardingTiming.entry)p.walkIn.beats.forEach((beat,i)=>{
       if(p.elapsed-dt<beat&&p.elapsed>=beat)audio.cue('platformStep',i,beat/p.walkIn.duration);
@@ -3064,8 +3105,8 @@ function stepWindowGhost(dt){
   if(!p.windowGhost){
     const walk=p.heldAt==null?0:walkFraction(p.heldAt,p.walkIn);
     const step=entryPosition(p.person.id,doorwayClock(p,p.heldAt??0));
-    const slot=slotOffset(p);
-    const along=p.person.s+slot*1.19;
+    const slot=queueSlot(p,p.person,0);
+    const along=p.person.s+slot*queueSpacing;
     const offset=routeX(along)+p.person.x-.022*slot-busPath(p.s);
     const yaw=Math.atan((busPath(p.s+6)-busPath(p.s-1))/7);
     const forward=along-p.s,co=Math.cos(yaw),si=Math.sin(yaw);
@@ -3075,8 +3116,10 @@ function stepWindowGhost(dt){
       depth:(forward*co+offset*si)*(1-walk)+step.depth*walk,
       side:(offset*co-forward*si)*(1-walk)+step.side*walk};
     p.reopenAfterGhost=false;
+    beginQueueFlow(p);
     doorControls();
   }
+  stepQueueFlow(p,dt);
   const g=p.windowGhost,prior=g.age;
   g.age+=dt;
   for(let i=0;i<T.steps.length;i++){
@@ -3990,8 +4033,10 @@ class Walker {
     const held=lined&&state.heldAt!=null;
     const picking=(mode==='pickup'||held)&&!rear&&!rank;
     const approach=held?state.heldAt:elapsed;
-    const step=lined?slotOffset(state):0;
-    const slot=rank+step,along=person.waitingSpot?.along??(person.s+slot*1.19);
+    const move=lined?state.queueFlow?.moves.get(person):null;
+    const moveTime=move?state.queueFlow.elapsed-move.at:0;
+    const slot=lined?queueSlot(state,person,rank):rank;
+    const along=person.waitingSpot?.along??(person.s+slot*queueSpacing);
     const d=along-state.s;
     if(rear ? d>-.7||d< -58 : (!picking&&d<.05)||d>60){mesh.visible=false;return}
     const id=person.id, isGhost=person.ghost, form=person.form;
@@ -4004,7 +4049,7 @@ class Walker {
     // All waiting positions are measured from the local road centre,
     // including on curves. The raised slab spans offsets 3.59 to 5.95 m.
     const x=routeX(along)+(person.waitingSpot?.x??(person.x-.022*slot));
-    const walking=step>0;
+    const walking=move&&moveTime>0&&moveTime<move.duration;
     const y=height*.5+.132+float;
     mesh.visible=true;
     mesh.position.set(x,y,-along);
@@ -4028,9 +4073,10 @@ class Walker {
     u.center.value.fromArray((walking?strideFaceCenter:faceCenter)[id]);
     if(picking||walking||wave){
       const info=boardingCast[id];
-      const clock=picking?approach:t-state.shiftAt;
-      const plan=picking?state.walkIn:queueWalk;
-      const fr=wave?0:frontPose(id,clock,plan.beats);
+      const clock=picking?approach:moveTime;
+      const plan=picking?state.walkIn:move;
+      let fr=wave?0:frontPose(id,clock,plan.beats);
+      if(walking&&move.alternate&&fr>=6)fr=13-fr;
       const [l,T,r,b,anchor]=info.frames[fr];
       // The second flash can land on the opposite stride.
       const eyes=walking&&walkEyes[id]?.[fr-5];
@@ -4078,7 +4124,7 @@ class Walker {
     u.fog.value=THREE.MathUtils.smoothstep(a,9,50);
     u.alpha.value=1-THREE.MathUtils.smoothstep(a,35,54);
     if(reveal&&elapsed>.43)u.alpha.value*=.89+.11*Math.cos(phase*1.71);
-    if(rank&&!rear)u.lit.value*=1-.072*rank;
+    if(slot&&!rear)u.lit.value*=1-.072*slot;
   }
 }
 // Physical roof mount, socket, rigid stem, housing and inset rubber lip.
@@ -4954,12 +5000,17 @@ function enterStop(i){
   p.index=i;p.line=p.people[i]||[];p.cursor=0;p.person=p.line[0]||null;
   p.boarded=false;p.lineShift=false;p.pullingIn=false;p.closeAfter=false;
   p.doorStarted=null;p.openFrom=0;p.closeFrom=0;p.departNow=false;
-  p.heldAt=null;p.walkIn=null;p.closingAt=null;p.shiftAt=null;p.windowGhost=null;p.reopenAfterGhost=false;
+  p.heldAt=null;p.walkIn=null;p.closingAt=null;p.queueFlow=null;p.windowGhost=null;p.reopenAfterGhost=false;
 }
 function finishStop(){
   const p=state;
   p.previousLine=p.line.slice(p.cursor).filter(c=>!c.taken);
   p.previous=p.previousLine[0]||null;
+  for(const person of p.previousLine){
+    if(!p.queueFlow?.moves.has(person))continue;
+    const slot=queueSlot(p,person,0);
+    person.waitingSpot={along:person.s+slot*queueSpacing,x:person.x-.022*slot};
+  }
   if(p.previous&&p.heldAt!=null){
     // Preserve the approach point in world space when the bus pulls away.
     const f=walkFraction(p.heldAt,p.walkIn);
@@ -5001,7 +5052,6 @@ function beginQueue(shift=false){
   const reopening=p.mode==='dismiss',opening=reopening?doorFraction(p):0;
   p.speed=0;p.boarded=false;p.lineShift=shift;p.person=p.line[p.cursor];
   p.pullingIn=false;p.closingAt=null;
-  if(shift)p.shiftAt=p.time;
   if(p.heldAt==null)p.walkIn=planPlatformWalk(p);
   change('queue');toast('');
   p.closeAfter=false;doorControls();
@@ -5082,17 +5132,14 @@ function nextInLine(){
   p.cursor++;
   if(p.closeAfter){
     p.person=p.line[p.cursor];p.boarded=false;
-    p.shiftAt=p.time;p.lineShift=true;p.closeAfter=false;
+    p.lineShift=true;p.closeAfter=false;
     waitForDeparture();
   }else beginQueue(true);
 }
 function stepQueue(dt){
-  if(state.shiftAt!=null&&state.mode==='queue'){
-    const t=state.time-state.shiftAt;
-    if(t-dt<queueWalk.duration)queueWalk.beats.forEach((beat,i)=>{
-      if(t-dt<beat&&t>=beat)audio.cue('platformStep',i,0);
-    });
-  }
+  // Finish the last steps of the tail after a barred ghost slides off.
+  // A suspended approach resumes only when the door is open again.
+  if(state.queueFlow&&state.queueFlow.leader!==state.person)stepQueueFlow(state,dt);
   if(state.mode==='dismiss'){
     if(state.person.ghost&&doorFraction(state)===0){
       stepWindowGhost(dt);
@@ -5104,6 +5151,7 @@ function stepQueue(dt){
     return;
   }
   if(state.elapsed>=boardingLead&&entryOpenness(state)>=1){
+    beginQueueFlow(state);
     change('pickup');
     state.elapsed=state.heldAt??0;state.heldAt=null;
     doorControls();toast('');
