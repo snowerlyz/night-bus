@@ -3465,9 +3465,13 @@ class RoadThreat{
 // The mirror remains fixed. The glass sees the cabin on every frame.
 // Only the apparition and its brief cast of light depend on the ward.
 const wardSight={hold:2.08,end:2.46};
-// From the front of the bus, in units of mirror height: horizontal
-// offset from the aisle, seated eye level and projected standing height.
-const mirrorPairs=[[.94,.635,3.24],[.59,.54,2.25],[1.61,.65,3.2],[.365,.474,1.49]];
+// The walker's scale changes with distance, never with the seated
+// passenger's height. Mark the aisle and chair edges on busCabin.webp
+// in its 1080 x 608 reference coordinates (the aisle leans to the right).
+const mirrorPairs=[[.94,.655,2.76],[.625,.565,1.96],[1.625,.655,2.76],[.447,.51,1.42]];
+const mirrorAisle=.058;
+// Head centres in the side-pose cells of aisleWalk, at half resolution.
+const profileHeadX=[44,39,45,40,49,43,53,42,49,45,46,44];
 const mirrorCapacity=2*mirrorPairs.length;
 function reserveMirrorSeat(p,rider){
   // A ghost wearing a disguise occupies a seat but never a ticket number.
@@ -3515,29 +3519,41 @@ function mirrorOccupant(u,p,rider,when=p.time){
   const slot=rider.mirrorSeat??rider.seat-1;
   if(rider.dead||!(slot>=0))return;
   // Far rows converge at the back window, behind the visible seats.
-  const [offset,eye,h]=mirrorPairs[slot>>1]||[.25,.43,1.12];
-  const age=when-(rider.seatAt??-1);
-  if(rider.aisleAt!=null&&when>=rider.aisleAt&&age<.46){
-    const smooth=THREE.MathUtils.smoothstep,dt=when-rider.aisleAt;
-    const side=slot>=mirrorCapacity?(rider.seat%2?1:-1):slot%2?1:-1;
-    const reach=smooth(age,-1.02,.19),sit=smooth(age,-.1,.44);
-    const stride=dt/rider.cadence,weight=Math.sin(Math.PI*stride);
-    // Constant forward speed in depth. Step into the row, turn in
-    // profile, then lower into the same place as the seated portrait.
-    const k=clamp(dt/(rider.seatAt-rider.aisleAt),0,1);
-    const size=castHeight[rider.id]/1.74/(1/5.55+(1/h-1/5.55)*k);
-    const x=.29*(1-smooth(dt,0,.64))+side*offset*reach+.034*weight*(1-sit);
-    const y=eye-.064*size*(1-sit)+.015*Math.cos(stride*2*Math.PI)*(1-sit);
-    const alpha=smooth(dt,0,.16)*(1-smooth(age,.12,.43));
-    u.walk.value.set(x,y,size,rider.id);
-    u.gait.value.set(smooth(weight,-.48,.48),smooth(age,-.84,-.36),side,alpha);
-  }
-  if(slot>=mirrorCapacity)return;
-  const settle=THREE.MathUtils.smoothstep(age,0,.46);
+  const [offset,eye,h]=mirrorPairs[slot>>1]||[.355,.465,.99];
+  const side=slot>=mirrorCapacity?(rider.seat%2?1:-1):slot%2?1:-1;
+  const xSeat=side*offset+(slot===4||slot===5?0:mirrorAisle);
+  const age=when-(rider.seatAt??-1),smooth=THREE.MathUtils.smoothstep;
   const height=h*castHeight[rider.id]/1.74;
   const breath=.0035*Math.sin(p.time*1.83+slot*2.15);
-  const y=eye-.065*(height-h)+breath-.075*(1-settle);
-  u.riders.value[slot].set(slot%2?offset:-offset,y,height,rider.id);
+  const seatEye=eye-.065*(height-h)+breath;
+  const settle=smooth(age,.135,.305);
+  let portraitEye=seatEye;
+  if(rider.aisleAt!=null&&when>=rider.aisleAt&&age<.46){
+    const dt=when-rider.aisleAt,windowSeat=slot===4||slot===5;
+    const turn=windowSeat?1.26:.96;
+    const reach=smooth(age,-turn,.035),sit=smooth(age,-.17,.315);
+    const stride=dt/rider.cadence,weight=Math.sin(Math.PI*stride);
+    // Walk down the open aisle, cross in FRONT of our row, then sit.
+    // Compare depths before applying the different heights of the cast.
+    const k=clamp(dt/(rider.seatAt-rider.aisleAt-turn*.78),0,1);
+    const rowEntry=h*1.105;
+    const depth=1/((1-k)/4.95+k/rowEntry)+(h-rowEntry)*sit;
+    const size=castHeight[rider.id]/1.74*depth;
+    const center=mirrorAisle+.19*(1-smooth(dt,0,.68))+.032*weight;
+    // The stride sheet is centred on the feet. Align the head before
+    // swapping to the seated portrait, especially for a forward lean.
+    const lean=(48-profileHeadX[rider.id])*size/(96*1.92);
+    const x=center+(xSeat-center)*reach-side*lean*smooth(age,-.22,.125);
+    const standEye=.375+(1.66-castHeight[rider.id])*.38*depth+.013*Math.cos(stride*2*Math.PI);
+    const y=standEye+(seatEye-standEye)*sit;
+    portraitEye=y;
+    const alpha=smooth(dt,0,.135)*(1-settle);
+    u.walkPlane.value.set(depth,slot);
+    u.walk.value.set(x,y,size,rider.id);
+    u.gait.value.set(smooth(weight,-.48,.48),smooth(age,-turn,-turn+.35),side,alpha);
+  }
+  if(slot>=mirrorCapacity)return;
+  u.riders.value[slot].set(xSeat,portraitEye,height,rider.id);
   u.settle.value[slot]=settle;
 }
 function focusMirror(u,images,p){
@@ -3623,6 +3639,7 @@ vec4 fadeSpirit(vec2 p,float t,float bias,float visibleDepth){
 const wardFS=`
 uniform sampler2D portraits,seats,aisleWalk;
 uniform vec4 walk,gait;
+uniform vec2 walkPlane;
 uniform float focus,disguise,wardSlot;
 uniform vec4 wardPose;
 uniform vec4 riders[${mirrorCapacity}];
@@ -3653,9 +3670,41 @@ vec4 walkingRider(vec2 p){
   vec3 light=vec3(.57,.66,.735)*(.64+.36*smoothstep(1.,3.8,walk.z));
   return vec4(figure.rgb/max(.001,figure.a)*light,figure.a*gait.w);
 }
+// A point on the cabin photograph may belong to a rounded chair back,
+// a handrail, or the open aisle. Test each against the same inverse depth
+// used for the walk, rather than masking each passenger at a fixed height.
+float chairEdge(vec2 at,float edge,float top,float radius){
+  vec2 corner=vec2(edge,top)+radius-at;
+  return 1.-smoothstep(radius-2.8,radius+2.8,length(max(corner,vec2(0.))));
+}
+vec4 chairLayers(vec2 px){
+  bool left=px.x<555.;
+  vec2 at=vec2(left?555.-px.x:px.x-555.,px.y);
+  return vec4(chairEdge(at,left?155.:160.,left?353.:355.,39.),
+              chairEdge(at,left?117.:108.,left?325.:328.,22.),
+              chairEdge(at,left?98.:84.,left?312.:316.,16.),
+              chairEdge(at,left?85.:68.,left?304.:308.,13.));
+}
+float openView(vec4 chairs,vec2 rails,float depth){
+  vec4 block=chairs*smoothstep(vec4(-.046),vec4(.046),vec4(2.39,1.69,1.225,1.065)-depth);
+  vec2 pole=rails*smoothstep(vec2(-.06),vec2(.06),vec2(3.42,1.29)-depth);
+  return 1.-max(max(max(block.x,block.y),max(block.z,block.w)),max(pole.x,pole.y));
+}
+float rowScale(int i){
+  if(i<2)return ${mirrorPairs[0][2]};
+  if(i<4)return ${mirrorPairs[1][2]};
+  if(i<6)return ${mirrorPairs[2][2]};
+  return ${mirrorPairs[3][2]};
+}
 vec3 cabinReflection(vec2 m,vec3 behind){
   vec2 p=m*vec2(114./59.,.5)+vec2(0.,.5);
   vec2 bg=vec2(.5,.54)+vec2(.24,-.426)*(p-vec2(0.,.5));
+  vec2 px=vec2(bg.x,1.-bg.y)*vec2(1080.,608.);
+  vec4 chairs=chairLayers(px);
+  float frontPole=min(abs(px.x-175.),abs(px.x-897.));
+  float middlePole=min(abs(px.x-421.),abs(px.x-641.));
+  vec2 rails=vec2(1.-smoothstep(12.5,18.,frontPole),
+    (1.-smoothstep(1.6,5.,middlePole))*(1.-smoothstep(308.,319.,px.y)));
   vec3 cabin=texture2D(seats,bg).rgb*vec3(.92,1.07,1.16)+vec3(.014,.028,.031);
   // The moving road is still faintly visible through the back window.
   vec2 window=abs((p-vec2(0.,.37))/vec2(.235,.09));
@@ -3674,22 +3723,27 @@ vec3 cabinReflection(vec2 m,vec3 behind){
     vec2 bodyPos=(p-vec2(x,crown))/h;
     vec4 phantom=fadeSpirit(bodyPos,t,.75,(1.-crown)/h);
     phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
-    color=mix(color,phantom.rgb,phantom.a*focus);
+    float plane=rowScale(int(max(wardSlot,0.)));
+    color=mix(color,phantom.rgb,phantom.a*focus*openView(chairs,rails,plane));
   }
+  vec4 passing=vec4(0.);
   if(gait.w>0.){
-    vec4 passing=walkingRider(p);
-    color=mix(color,passing.rgb,passing.a);
+    passing=walkingRider(p);
+    passing.a*=openView(chairs,rails,walkPlane.x);
   }
-  // Paint the distant rows first. The nearer riders and seat backs
-  // obscure the lower parts of the people behind them.
-  for(int i=${mirrorCapacity-1};i>=0;i--){
+  // The two window seats (4/5) belong to the FIRST row. Draw back
+  // to front and only let people closer than the walker cover them.
+  // Carry premultiplied colour so wisps of hair and shoulders blend once.
+  vec4 foreground=vec4(0.);
+  for(int layer=${mirrorCapacity-1};layer>=0;layer--){
+    int i=(layer>=2&&layer<6)?(layer<4?layer+2:layer-2):layer;
     if(settle[i]<=0.)continue;
     vec4 seat=riders[i];
     vec2 local=(p-seat.xy)/seat.z;
     vec4 human=seatedPortrait(local,seat.w);
+    float depth=rowScale(i);
     float near=smoothstep(1.25,3.22,seat.z);
-    float chair=smoothstep(.56+.36*near,.66+.35*near,p.y);
-    human.a*=settle[i]*(1.-chair);
+    human.a*=settle[i]*openView(chairs,rails,depth);
     vec3 light=vec3(.62,.69,.74)*(.7+.3*near);
     light+=vec3(.16,.24,.31)*flicker;
     if(focus>0.&&float(i)==wardSlot&&disguise>.5){
@@ -3698,11 +3752,18 @@ vec3 cabinReflection(vec2 m,vec3 behind){
       human.a*=1.-smoothstep(-.035,.05,gone);
       light+=vec3(.34,.14,.06)*(1.-smoothstep(.0,.15,abs(gone)));
     }
-    color=mix(color,human.rgb*light,human.a);
+    human.rgb*=light;
+    if(gait.w>0.&&float(i)==walkPlane.y){
+      // A single silhouette during the profile-to-seated transition.
+      float coverage=passing.a+human.a;
+      passing.rgb=(passing.rgb*passing.a+human.rgb*human.a)/max(.001,coverage);
+      passing.a=min(1.,coverage);
+    }else if(gait.w>0.&&depth>walkPlane.x){
+      foreground=vec4(human.rgb,1.)*human.a+foreground*(1.-human.a);
+    }else color=mix(color,human.rgb,human.a);
   }
-  // Keep the front grab poles between the driver and the window seats.
-  float pole=1.-smoothstep(.033,.064,abs(abs(p.x)-1.39));
-  color=mix(color,cabin,pole);
+  color=mix(color,passing.rgb,passing.a);
+  color=color*(1.-foreground.a)+foreground.rgb;
   float sheen=exp(-11.*abs(m.x+.22*m.y+.64));
   return color*(1.-.22*dot(m,m))+.023*sheen+vec3(.01,.018,.025);
 }
@@ -4108,7 +4169,7 @@ class NightRoad {
       doorLamp:this.u.doorLamp,street:{value:0},speed:{value:0},time:this.u.time,scaleY:{value:1},
       aspect:{value:1.77},noiseMap:this.u.noiseMap,
       portraits:{value:seatPortraits(images)},spirit:{value:images.aisle0},seats:{value:images.busCabin},
-      aisleWalk:{value:images.aisleWalk},walk:{value:new THREE.Vector4()},gait:{value:new THREE.Vector4()},
+      aisleWalk:{value:images.aisleWalk},walkPlane:{value:new THREE.Vector2()},walk:{value:new THREE.Vector4()},gait:{value:new THREE.Vector4()},
       riders:{value:Array.from({length:mirrorCapacity},()=>new THREE.Vector4())},
       settle:{value:new Float32Array(mirrorCapacity)},wardPose:{value:new THREE.Vector4()},
       focus:{value:0},wardTime:{value:0},wardSlot:{value:-1},disguise:{value:0}},glassFS,1,true);
