@@ -3406,8 +3406,7 @@ function focusMirror(u,images,p){
   u.focus.value=smooth(t,0,.185)*(1-smooth(t,wardSight.hold,wardSight.end));
   u.wardTime.value=t;
   u.disguise.value=vision.disguise?1:0;
-  u.spirit.value=images['maw'+form];
-  u.ghostEyes.value.fromArray(strikePoses[form].reach);
+  u.spirit.value=images['aisle'+form];
   u.seatSide.value=host?(host.seat%2?-1:1):0;
   if(host){
     u.living.value=images['cast'+host.id+'-0'];
@@ -3416,70 +3415,51 @@ function focusMirror(u,images,p){
 }
 
 const apparitionFS=`
+// Use the same intact, 1:2 full-length cutout in both the door and mirror.
+// Coordinates are relative to body height, measured down from the crown.
 uniform sampler2D spirit;
 uniform float wardTime;
-uniform vec2 ghostEyes;
-mat2 bend(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 vec4 cutout(sampler2D picture,vec2 st){
   vec4 c=texture2D(picture,vec2(st.x,1.-st.y));
   c.a*=1.-step(.5,max(abs(st.x-.5),abs(st.y-.5)));
   return c;
 }
-
-
-
-// Two unequal contractions followed by the last upward gasp. The throat
-// and wrists release slightly later than the chest, on the tail of the cry.
-float spasm(float t,float a,float peak,float end){
-  return smoothstep(a,peak,t)*(1.-smoothstep(peak,end,t));
+vec4 softBody(vec2 uv,float bias){
+  // Blur colour and coverage together. Transparent borders must not add
+  // either a pale fringe or a hard black line to the moving silhouette.
+  vec4 sum=vec4(0.);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 d=vec2(float(i),float(j));
+    float weight=(i==0?2.:1.)*(j==0?2.:1.);
+    vec2 at=uv+d*vec2(.022,.011);
+    vec4 c=texture2D(spirit,vec2(at.x,1.-at.y),bias);
+    c.a*=1.-smoothstep(.487,.505,max(abs(at.x-.5),abs(at.y-.5)));
+    sum+=vec4(c.rgb,1.)*(c.a*weight);
+  }
+  return vec4(sum.rgb/max(sum.a,.001),sum.a/16.);
 }
-vec4 burnSpirit(vec2 offset,float direction,float t){
-  if(t<=.19||t>=1.91)return vec4(0.);
-  float rise=smoothstep(.19,.365,t);
-  float first=spasm(t,.295,.445,.63);
-  float arch=spasm(t,.46,.705,.94);
-  float second=spasm(t,.74,.88,1.04);
-  float last=spasm(t,.89,1.105,1.49);
-  float collapse=smoothstep(1.21,1.82,t);
-  float cry=arch+last;
-  float tension=first+second;
-  float tremor=sin(63.*t)*(.35*tension+cry)+.42*sin(89.*t)*last;
-  float ash=smoothstep(1.,1.87,t);
-  // Work in eye-relative space. Drop the chest, then pull the head back
-  // against planted shoulders. The jaw hinges below the nose.
-  vec2 q=offset/(1.49-.13*ash);
-  float skull=1.-smoothstep(.105,.217,abs(q.x));
-  float neck=skull*(1.-smoothstep(.185,.405,q.y));
-  vec2 pivot=vec2(0.,.232);
-  float wrench=direction*(.39*first-.32*arch+.41*second-.22*last+.06*tremor);
-  q.y+=.039*cry-.041*tension-.095*collapse;
-  q=pivot+bend(wrench*(neck*1.12-.30))*(q-pivot);
-  q.y+=neck*(.054*cry-.022*tension+.005*tremor);
-  float jaw=(1.-smoothstep(.069,.128,abs(q.x)))*smoothstep(.041,.105,q.y)*(1.-smoothstep(.255,.36,q.y));
-  q.y+=jaw*(.043*tension-.025*cry-.006*tremor);
-  // Pull the hands up toward the temples and curl the fingers inward.
-  float side=sign(q.x);
-  float palm=smoothstep(.12,.258,abs(q.x))*(1.-smoothstep(.26,.49,q.y));
-  float grip=spasm(t,.35,.60,.81)+spasm(t,.79,1.02,1.365);
-  vec2 wrist=vec2(side*.286,.323);
-  q+=palm*vec2(side*(.028*grip-.018*tension),.066*grip-.055*collapse);
-  q=wrist+bend(palm*side*(.35*grip-.17*tension+.043*tremor))*(q-wrist);
-  vec2 coord=q+ghostEyes;
-  vec3 fleck=texture2D(noiseMap,coord*vec2(.55,.36)+vec2(0.,.042*t)).rgb;
-  float burn=ash*1.85-.42+q.y*.77-.83*fleck.b-.34*fleck.g;
-  vec2 drift=vec2((fleck.g-.5)*.17,.11*fleck.b)*smoothstep(-.32,.08,burn);
-  vec2 uv=coord+drift;
-  // Soften the spirit independently from the passenger and the bus.
-  vec4 shade=texture2D(spirit,vec2(uv.x,1.-uv.y),2.85);
-  shade.a*=1.-smoothstep(.45,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
-  float intact=1.-smoothstep(-.055,.092,burn);
-  float edge=(1.-smoothstep(.0,.14,abs(burn)))*smoothstep(.05,.2,ash);
-  vec3 face=shade.rgb*vec3(1.21,1.32,1.33)+vec3(.014,.026,.033);
-  face+=edge*vec3(1.02,.45,.15)+cry*vec3(.105,.054,.035);
-  float opacity=shade.a*rise*intact*(1.-smoothstep(.88,1.,ash));
-  float sparks=texture2D(noiseMap,(q+vec2(.025,.29)*t)*.175).a;
-  float dust=smoothstep(.84,.99,sparks)*edge*shade.a;
-  return vec4(face+vec3(.98,.56,.26)*dust,max(opacity,dust));
+vec4 fadeSpirit(vec2 p,float t,float bias){
+  if(t<=.19||t>=1.91||abs(p.x)>.29||abs(p.y-.5)>.548)return vec4(0.);
+  float rise=smoothstep(.19,.48,t);
+  float ash=smoothstep(.99,1.86,t);
+  // Two small breaths on the existing cries. The feet stay planted.
+  float breath=sin(14.*(t-.4))*smoothstep(.32,.53,t)*(1.-smoothstep(1.1,1.51,t));
+  float chest=1.-smoothstep(.14,.59,p.y);
+  p.x-=chest*(.005*breath+.0013*sin(40.*t));
+  p.y+=chest*(.008*breath-.012*ash);
+  vec2 uv=vec2(.5+2.*p.x,p.y);
+  vec3 mist=texture2D(noiseMap,uv*vec2(.175,.34)+vec2(0.,t*.027)).rgb;
+  // Break up the hem first. Only detached ash drifts upward.
+  float loss=1.56*ash-.30-(1.-p.y)+.27*(mist.b-.5)+.18*(mist.g-.5);
+  float trail=smoothstep(-.17,.15,loss)*smoothstep(0.,.15,ash);
+  uv+=vec2(.045*(mist.g-.5),.038*mist.b)*trail;
+  vec4 body=softBody(uv,bias);
+  float coverage=(1.-smoothstep(-.125,.125,loss))*rise*(1.-smoothstep(.87,1.,ash));
+  float luma=dot(body.rgb,vec3(.24,.64,.12));
+  vec3 shade=mix(body.rgb,vec3(luma),.56)*vec3(.54,.62,.68)+vec3(.009,.016,.022);
+  float cinder=(1.-smoothstep(.0,.14,abs(loss)))*smoothstep(.03,.2,ash);
+  shade+=cinder*vec3(.31,.15,.07)*smoothstep(.34,.76,mist.r);
+  return vec4(shade,body.a*coverage*.83);
 }
 `;
 
@@ -3490,28 +3470,25 @@ uniform vec2 livingEyes;
 ${apparitionFS}
 vec3 wardReflection(vec2 m){
   float t=wardTime+disguise*.14;
-  float rise=smoothstep(.19,.365,t);
-  float struggle=smoothstep(.31,.54,t)*(1.-smoothstep(1.27,1.83,t));
-  float ash=smoothstep(.96,1.89,t);
+  float rise=smoothstep(.19,.48,t);
   float direction=seatSide==0.?1.:-seatSide;
-  float torque=sin(14.2*t)+.38*sin(30.4*t);
-  float cold=rise*(1.-ash);
+  float cold=rise*(1.-smoothstep(1.,1.86,t));
   // The narrow optical crop looks down the aisle. Keep the live side
   // mirrors and the road render independent of this reflection.
   vec2 p=m*vec2(114./59.,.5)+vec2(0.,.5);
   vec2 bg=vec2(.5,.54)+vec2(.24,-.426)*(p-vec2(0.,.5));
   vec3 color=texture2D(seats,bg).rgb*vec3(.92,1.07,1.16);
   color+=vec3(.014,.028,.031);
-  float flicker=exp(-24.*abs(t-.295))+.42*exp(-29.*abs(t-.428));
+  float flicker=.24*exp(-19.*abs(t-.31));
   vec2 head=vec2(seatSide*.53,.552+.004*sin(t*5.));
-  vec2 joint=vec2(head.x+direction*(.085+.408*rise),.72-.42*rise-.067*ash);
-  if(seatSide==0.)joint.x=0.;
-  joint+=struggle*vec2(.062*torque,.027*sin(t*22.));
-  vec2 offset=p-joint;
-  float heat=exp(-3.7*dot(offset,offset))*cold;
-  color+=vec3(.17,.24,.27)*flicker+heat*vec3(.075,.084,.088);
-  if(disguise>.5)offset=p-head+vec2(-direction*.15*rise,.11*rise);
-  vec4 phantom=burnSpirit(offset,direction,t);
+  // Leave the full length of the silhouette inside the glass. A disguised
+  // ghost dissolves where it sat, a hidden one appears behind its host.
+  float centre=disguise>.5?head.x:seatSide*(.09+.075*(1.-rise));
+  vec2 bodyPos=(p-vec2(centre,.066+.017*(1.-rise)))/.875;
+  color+=vec3(.17,.24,.27)*flicker;
+  // At mirror scale the texture is already heavily minified.
+  vec4 phantom=fadeSpirit(bodyPos,t,.75);
+  phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
   color=mix(color,phantom.rgb,phantom.a);
   // Draw the actual fare holder last, with no burn mask and no
   // transformation into a ghost. Only the light on their coat changes.
@@ -3522,13 +3499,13 @@ vec3 wardReflection(vec2 m){
     if(disguise>.5)human.rgb=texture2D(living,vec2(humanUV.x,1.-humanUV.y),1.92).rgb;
     float rim=smoothstep(.12,.44,(p.x-head.x)*direction);
     vec3 light=vec3(.75,.78,.80)+vec3(.11,.21,.27)*rim*cold;
-    light+=vec3(.16,.24,.31)*flicker+vec3(.26,.11,.032)*rim*sin(ash*3.14);
+    light+=vec3(.16,.24,.31)*flicker;
     if(disguise>.5){
       // A revealed ghost wears the disguise itself. Both fade together.
       float wear=texture2D(noiseMap,pos*1.4+vec2(0.,t*.024)).b;
       float gone=smoothstep(.17,.57,t)*1.85-.37+pos.y*1.5-.93*wear;
       human.a*=1.-smoothstep(-.035,.05,gone);
-      light+=vec3(1.32,.45,.14)*(1.-smoothstep(.0,.15,abs(gone)));
+      light+=vec3(.34,.14,.06)*(1.-smoothstep(.0,.15,abs(gone)));
     }
     color=mix(color,human.rgb*light,human.a);
   }
@@ -3542,7 +3519,7 @@ vec3 wardReflection(vec2 m){
 class ShoulderGhost {
   constructor(scene,images,noiseMap){
     this.images=images;
-    this.u={noiseMap,spirit:{value:images.maw0},wardTime:{value:0},ghostEyes:{value:new THREE.Vector2()}};
+    this.u={noiseMap,spirit:{value:images.aisle0},wardTime:{value:0}};
     const mat=new THREE.ShaderMaterial({
       uniforms:this.u,transparent:true,depthTest:false,depthWrite:false,
       vertexShader:`varying vec2 st;
@@ -3551,10 +3528,8 @@ class ShoulderGhost {
         uniform sampler2D noiseMap;
         ${apparitionFS}
         void main(){
-          vec2 p=vec2(st.x-.5,.70-st.y)*1.65;
-          vec4 ghost=burnSpirit(p,-1.,wardTime);
-          ghost.a*=smoothstep(.02,.34,st.y)*smoothstep(0.,.068,1.-st.y)*smoothstep(0.,.075,min(st.x,1.-st.x));
-          gl_FragColor=vec4(ghost.rgb*vec3(.75,.81,.86),ghost.a*.94);
+          vec2 p=vec2((st.x-.5)*.58,.5+(.5-st.y)*1.096);
+          gl_FragColor=fadeSpirit(p,wardTime,2.35);
         }`
     });
     this.mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
@@ -3568,17 +3543,21 @@ class ShoulderGhost {
     mesh.visible=t>.19&&t<1.91;
     if(!mesh.visible)return;
     const sm=THREE.MathUtils.smoothstep;
-    const lift=sm(t,.19,.41),exit=sm(t,.97,1.83);
-    const size=Math.min(height*.53,595);
-    // Rise from the near shoulder, then wrench free of the walking body.
-    const aimX=fx.disguise?clamp(x-66,1210,1440)-78*lift-43*exit:
-        clamp(x,1230,1325)-size*(.095+.237*lift+.095*exit)+16*Math.sin(16*t);
-    const aimY=fx.disguise?clamp(top+height*.14,176,293)+14*Math.cos(t*14):
-        clamp(top+height*.16,200,312)+size*(.24-.28*lift-.075*exit)+9*Math.cos(19*t);
-    mesh.position.set(aimX-836,470.5-aimY-size*.20,0);
-    mesh.scale.set(size,size,1);
-    this.u.spirit.value=this.images['maw'+fx.form];
-    this.u.ghostEyes.value.fromArray(strikePoses[fx.form].reach);
+    // Anchor the full-length figure at the door as the rider moves away.
+    // Leave space for soft edges above the head and below both feet.
+    if(fx.origin==null){
+      const size=clamp(height*.59,608,672);
+      fx.origin={
+        x:fx.disguise?clamp(x-48,1230,1390):clamp(x-243,1015,1088),
+        y:clamp(top+height*.05,115,795-size),size
+      };
+    }
+    const {x:cx,y:cy,size}=fx.origin;
+    const lift=sm(t,.19,.56);
+    const reveal=fx.disguise?0:62*(1-lift);
+    mesh.position.set(cx+reveal-836,470.5-cy-size*.5-10*(1-lift),0);
+    mesh.scale.set(size*.58,size*1.096,1);
+    this.u.spirit.value=this.images['aisle'+fx.form];
     this.u.wardTime.value=t;
   }
 }
@@ -3925,9 +3904,9 @@ class NightRoad {
     this.glass=this.flat(this.glassScene,{hardware:{value:rearHousing()},cabin:{value:images.windshield},rear:{value:this.rear.texture},
       doorLamp:this.u.doorLamp,street:{value:0},speed:{value:0},time:this.u.time,scaleY:{value:1},
       aspect:{value:1.77},noiseMap:this.u.noiseMap,
-      living:{value:images['cast0-0']},spirit:{value:images.maw0},seats:{value:images.busCabin},
+      living:{value:images['cast0-0']},spirit:{value:images.aisle0},seats:{value:images.busCabin},
       focus:{value:0},wardTime:{value:0},seatSide:{value:0},disguise:{value:0},
-      ghostEyes:{value:new THREE.Vector2()},livingEyes:{value:new THREE.Vector2()}},glassFS,1,true);
+      livingEyes:{value:new THREE.Vector2()}},glassFS,1,true);
     this.steering=new SteeringWheel(images.steering);
     this.entrance=new BusEntrance(images,this.u.noiseMap);
     this.roadThreat=new RoadThreat(this,images);
