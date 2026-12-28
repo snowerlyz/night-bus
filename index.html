@@ -3385,10 +3385,59 @@ class RoadThreat{
   }
 }
 
-// Crossfade the reflection inside the fixed glass. The housing stays at
-// its original cabin coordinates throughout the ward animation.
+// The mirror remains fixed. The glass sees the cabin on every frame.
+// Only the apparition and its brief cast of light depend on the ward.
 const wardSight={hold:2.08,end:2.46};
+// From the front of the bus, in units of mirror height: horizontal
+// offset from the aisle, seated eye level and projected standing height.
+const mirrorPairs=[[.94,.635,3.24],[.59,.54,2.25],[1.61,.65,3.2],[.365,.474,1.49]];
+const mirrorCapacity=2*mirrorPairs.length;
+function reserveMirrorSeat(p,rider){
+  // A ghost wearing a disguise occupies a seat but never a ticket number.
+  // A hidden extra never generates a second portrait.
+  const busy=new Set(p.register.map(r=>r.mirrorSeat??r.seat-1));
+  for(const g of p.extra?.intruders||[])if(g.rider)busy.add(g.rider.mirrorSeat);
+  if(p.wardVision?.disguise)busy.add(p.wardVision.host.mirrorSeat);
+  let slot=0;
+  while(slot<mirrorCapacity&&busy.has(slot))slot++;
+  rider.mirrorSeat=slot;
+  // The fare is counted at the reader. Do not show the same passenger in
+  // the mirror while they are still walking past the driver.
+  rider.seatAt=p.mode==='pickup'?p.time+Math.max(0,boardingTiming.end-doorwayClock(p))+.15:p.time-.5;
+  return rider;
+}
+function seatPortraits(images){
+  // One atlas for all rows. Each square spans half the original body
+  // height, with the eyes at (0.5,0.22). Leave transparent gutters.
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=768;
+  const ctx=canvas.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  faceCenter.forEach(([ex,ey],id)=>{
+    const image=images['cast'+id+'-0'].image;
+    const x=id%4*256,y=Math.floor(id/4)*256,w=512*image.width/image.height;
+    ctx.save();ctx.beginPath();ctx.rect(x+3,y+3,250,250);ctx.clip();
+    ctx.drawImage(image,x+128-ex*w,y+56.32-(1-ey)*512,w,512);
+    ctx.restore();
+  });
+  return new THREE.CanvasTexture(canvas);
+}
+function mirrorOccupant(u,p,rider){
+  const slot=rider.mirrorSeat??rider.seat-1;
+  if(rider.dead||!(slot>=0&&slot<mirrorCapacity))return;
+  const [offset,eye,h]=mirrorPairs[slot>>1];
+  const age=p.time-(rider.seatAt??-1);
+  const settle=THREE.MathUtils.smoothstep(age,0,.46);
+  const height=h*castHeight[rider.id]/1.74;
+  const breath=.0035*Math.sin(p.time*1.83+slot*2.15);
+  const y=eye-.065*(height-h)+breath-.075*(1-settle);
+  u.riders.value[slot].set(slot%2?offset:-offset,y,height,rider.id);
+  u.settle.value[slot]=settle;
+}
 function focusMirror(u,images,p){
+  u.settle.value.fill(0);
+  for(const rider of p.register)mirrorOccupant(u,p,rider);
+  for(const g of p.extra?.intruders||[])if(g.rider)mirrorOccupant(u,p,g.rider);
   const vision=p.wardVision;
   if(!vision){u.focus.value=0;return}
   const t=p.time-vision.at,smooth=THREE.MathUtils.smoothstep;
@@ -3397,11 +3446,14 @@ function focusMirror(u,images,p){
   u.wardTime.value=t;
   u.disguise.value=vision.disguise?1:0;
   u.spirit.value=images['aisle'+form];
-  u.seatSide.value=host?(host.seat%2?-1:1):0;
-  if(host){
-    u.living.value=images['cast'+host.id+'-0'];
-    u.livingEyes.value.fromArray(faceCenter[host.id]);
-  }
+  if(vision.disguise)mirrorOccupant(u,p,host);
+  const slot=host?(host.mirrorSeat??host.seat-1):-1;
+  // Use the reserved seat even while the rider is approaching it, so an
+  // apparition cannot jump across the aisle when the rider sits down.
+  const inView=slot>=0&&slot<mirrorCapacity&&!host.dead;
+  u.wardSlot.value=inView?slot:-1;
+  if(inView)u.wardPose.value.copy(u.riders.value[slot]);
+  else u.wardPose.value.set(0,.58,2.94,0);
 }
 
 const apparitionFS=`
@@ -3409,11 +3461,6 @@ const apparitionFS=`
 // Coordinates are relative to body height, measured down from the crown.
 uniform sampler2D spirit;
 uniform float wardTime;
-vec4 cutout(sampler2D picture,vec2 st){
-  vec4 c=texture2D(picture,vec2(st.x,1.-st.y));
-  c.a*=1.-step(.5,max(abs(st.x-.5),abs(st.y-.5)));
-  return c;
-}
 vec4 softBody(vec2 uv,float bias){
   // Blur colour and coverage together. Transparent borders must not add
   // either a pale fringe or a hard black line to the moving silhouette.
@@ -3455,54 +3502,65 @@ vec4 fadeSpirit(vec2 p,float t,float bias,float visibleDepth){
 `;
 
 const wardFS=`
-uniform sampler2D living,seats;
-uniform float focus,seatSide,disguise;
-uniform vec2 livingEyes;
+uniform sampler2D portraits,seats;
+uniform float focus,disguise,wardSlot;
+uniform vec4 wardPose;
+uniform vec4 riders[${mirrorCapacity}];
+uniform float settle[${mirrorCapacity}];
 ${apparitionFS}
-vec3 wardReflection(vec2 m){
-  float t=wardTime+disguise*.14;
-  float rise=smoothstep(.19,.48,t);
-  float direction=seatSide==0.?1.:-seatSide;
-  float cold=rise*(1.-smoothstep(1.,1.86,t));
-  // The narrow optical crop looks down the aisle. Keep the live side
-  // mirrors and the road render independent of this reflection.
+vec4 seatedPortrait(vec2 local,float id){
+  vec2 cell=local*2.+vec2(.5,.22);
+  if(max(abs(cell.x-.5),abs(cell.y-.5))>.49)return vec4(0.);
+  vec2 uv=(vec2(mod(id,4.),floor(id/4.))+cell)/vec2(4.,3.);
+  // The mirror is a little out of focus, especially in the rear rows.
+  return texture2D(portraits,vec2(uv.x,1.-uv.y),.74);
+}
+vec3 cabinReflection(vec2 m,vec3 behind){
   vec2 p=m*vec2(114./59.,.5)+vec2(0.,.5);
   vec2 bg=vec2(.5,.54)+vec2(.24,-.426)*(p-vec2(0.,.5));
-  vec3 color=texture2D(seats,bg).rgb*vec3(.92,1.07,1.16);
-  color+=vec3(.014,.028,.031);
-  float flicker=.24*exp(-19.*abs(t-.31));
-  vec2 head=vec2(seatSide*.53,.552+.004*sin(t*5.));
-  // Use the rider's portrait scale, including its small transparent
-  // margins. The glass crops both figures at the shoulders.
-  vec2 portrait=vec2(2.56,3.938);
-  float height=portrait.y*.97;
-  float centre=disguise>.5?head.x:seatSide*(-.33+.12*(1.-rise));
-  float crown=head.y-height*.12+.017*(1.-rise);
-  vec2 bodyPos=(p-vec2(centre,crown))/height;
-  color+=vec3(.17,.24,.27)*flicker;
-  // At mirror scale the texture is already heavily minified.
-  vec4 phantom=fadeSpirit(bodyPos,t,.75,(1.-crown)/height);
-  phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
-  color=mix(color,phantom.rgb,phantom.a);
-  // Draw the actual fare holder last, with no burn mask and no
-  // transformation into a ghost. Only the light on their coat changes.
-  if(seatSide!=0.){
-    vec2 pos=(p-head)/portrait;
-    vec2 humanUV=pos+vec2(livingEyes.x,1.-livingEyes.y);
-    vec4 human=cutout(living,humanUV);
-    if(disguise>.5)human.rgb=texture2D(living,vec2(humanUV.x,1.-humanUV.y),1.92).rgb;
-    float rim=smoothstep(.12,.44,(p.x-head.x)*direction);
-    vec3 light=vec3(.75,.78,.80)+vec3(.11,.21,.27)*rim*cold;
+  vec3 cabin=texture2D(seats,bg).rgb*vec3(.92,1.07,1.16)+vec3(.014,.028,.031);
+  // The moving road is still faintly visible through the back window.
+  vec2 window=abs((p-vec2(0.,.37))/vec2(.235,.09));
+  cabin+=behind*.45*(1.-smoothstep(.77,1.,max(window.x,window.y)));
+  float t=wardTime+disguise*.14;
+  float flicker=focus*.24*exp(-19.*abs(t-.31));
+  vec3 color=cabin+vec3(.17,.24,.27)*flicker;
+  if(focus>0.){
+    float rise=smoothstep(.19,.48,t);
+    float h=wardPose.z*.97;
+    // A stowaway appears behind the paid passenger's inside shoulder.
+    // A disguised rider sheds its own face in the original seat.
+    float x=wardPose.x;
+    if(disguise<.5)x=sign(x)*min(.28,max(0.,abs(x)-h*(.25-.035*(1.-rise))));
+    float crown=wardPose.y-h*.135+.017*(1.-rise);
+    vec2 bodyPos=(p-vec2(x,crown))/h;
+    vec4 phantom=fadeSpirit(bodyPos,t,.75,(1.-crown)/h);
+    phantom.rgb=phantom.rgb*1.14+vec3(.047,.059,.072);
+    color=mix(color,phantom.rgb,phantom.a*focus);
+  }
+  // Paint the distant rows first. The nearer riders and seat backs
+  // obscure the lower parts of the people behind them.
+  for(int i=${mirrorCapacity-1};i>=0;i--){
+    if(settle[i]<=0.)continue;
+    vec4 seat=riders[i];
+    vec2 local=(p-seat.xy)/seat.z;
+    vec4 human=seatedPortrait(local,seat.w);
+    float near=smoothstep(1.25,3.22,seat.z);
+    float chair=smoothstep(.56+.36*near,.66+.35*near,p.y);
+    human.a*=settle[i]*(1.-chair);
+    vec3 light=vec3(.62,.69,.74)*(.7+.3*near);
     light+=vec3(.16,.24,.31)*flicker;
-    if(disguise>.5){
-      // A revealed ghost wears the disguise itself. Both fade together.
-      float wear=texture2D(noiseMap,pos*1.4+vec2(0.,t*.024)).b;
-      float gone=smoothstep(.17,.57,t)*1.85-.37+pos.y*1.5-.93*wear;
+    if(focus>0.&&float(i)==wardSlot&&disguise>.5){
+      float wear=texture2D(noiseMap,local*1.4+vec2(0.,t*.024)).b;
+      float gone=smoothstep(.17,.57,t)*1.85-.37+local.y*1.5-.93*wear;
       human.a*=1.-smoothstep(-.035,.05,gone);
       light+=vec3(.34,.14,.06)*(1.-smoothstep(.0,.15,abs(gone)));
     }
     color=mix(color,human.rgb*light,human.a);
   }
+  // Keep the front grab poles between the driver and the window seats.
+  float pole=1.-smoothstep(.033,.064,abs(abs(p.x)-1.39));
+  color=mix(color,cabin,pole);
   float sheen=exp(-11.*abs(m.x+.22*m.y+.64));
   return color*(1.-.22*dot(m,m))+.023*sheen+vec3(.01,.018,.025);
 }
@@ -3767,11 +3825,8 @@ void main(){
     vec4 frame=texture2D(hardware,vec2(mirrorPos.x/320.+.5,1.-mirrorPos.y/155.));
     vec2 m=(mirrorPos-vec2(0.,103.5))/vec2(114.,29.5);
     if(abs(m.x)<1.045&&abs(m.y)<1.116){
-      vec3 live=reflection(vec2(.50,.50)+m*vec2(.319,-.291));
-      float shade=1.-.16*dot(m,m);
-      vec3 glass=live*1.37*shade+vec3(.009,.014,.018)*(1.-m.y)*.58;
-      if(focus>0.)glass=mix(glass,wardReflection(m),focus);
-      cab=vec4(glass,1.);
+      vec2 rearUV=vec2(.5,.5)+(m-vec2(0.,-.26))*vec2(2.35,-1.5);
+      cab=vec4(cabinReflection(m,reflection(clamp(rearUV,0.,1.))),1.);
     }
     cab=mix(cab,vec4(frame.rgb*1.36,1.),frame.a);
   }
@@ -3898,9 +3953,10 @@ class NightRoad {
     this.glass=this.flat(this.glassScene,{hardware:{value:rearHousing()},cabin:{value:images.windshield},rear:{value:this.rear.texture},
       doorLamp:this.u.doorLamp,street:{value:0},speed:{value:0},time:this.u.time,scaleY:{value:1},
       aspect:{value:1.77},noiseMap:this.u.noiseMap,
-      living:{value:images['cast0-0']},spirit:{value:images.aisle0},seats:{value:images.busCabin},
-      focus:{value:0},wardTime:{value:0},seatSide:{value:0},disguise:{value:0},
-      livingEyes:{value:new THREE.Vector2()}},glassFS,1,true);
+      portraits:{value:seatPortraits(images)},spirit:{value:images.aisle0},seats:{value:images.busCabin},
+      riders:{value:Array.from({length:mirrorCapacity},()=>new THREE.Vector4())},
+      settle:{value:new Float32Array(mirrorCapacity)},wardPose:{value:new THREE.Vector4()},
+      focus:{value:0},wardTime:{value:0},wardSlot:{value:-1},disguise:{value:0}},glassFS,1,true);
     this.steering=new SteeringWheel(images.steering);
     this.entrance=new BusEntrance(images,this.u.noiseMap);
     this.roadThreat=new RoadThreat(this,images);
@@ -4235,7 +4291,8 @@ function addIntruder(form,unseen=false,carrier=null){
   // Keep the paid seat even when the carrier has already left the doorway.
   // A delayed arrival may be triggered after the queue has advanced.
   const host=unseen?(p.register.at(-1)??null):null;
-  p.extra.intruders.push({form,unseen,host,carrier,rider:unseen?null:p.person});
+  const rider=unseen?null:reserveMirrorSeat(p,p.person);
+  p.extra.intruders.push({form,unseen,host,carrier,rider});
   p.amulet.strike();toast('');
   audio.cue(unseen?'stowaway':'intruder');
   busHUD();
@@ -4252,7 +4309,7 @@ function board(){
   const p=state,c=p.person;
   if(c.ghost){addIntruder(c.form);return}
   p.passengers++;
-  p.register.push({seat:p.passengers,id:c.id,stop:c.name,num:p.index+1,dead:false});
+  p.register.push(reserveMirrorSeat(p,{seat:p.passengers,id:c.id,stop:c.name,num:p.index+1,dead:false}));
   if(!p.extra)toast('乘客已上車',1.17);
   audio.cue('pickup');busHUD();
 }
