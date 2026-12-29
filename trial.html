@@ -3708,8 +3708,15 @@ class BusEntrance{
       mesh.renderOrder=order;mesh.material.forceSinglePass=true;
       mesh.frustumCulled=false;scene.add(mesh);return mesh;
     };
+    // A real side wall, with the same off-axis projection as the doorway.
+    // Projecting the four corners into the flat sprite pass would crease
+    // the glass and the hazard stripe along each quad's triangle diagonal.
+    const fov=THREE.MathUtils.radToDeg(2*Math.atan(470.5/cv.f));
+    this.doorCamera=new THREE.PerspectiveCamera(fov,1672/941,.05,5);
+    this.doorCamera.setViewOffset(1672,941,836-cv.cx,470.5-cv.cy,1672,941);
     const mat=doorLeafTexture();
-    this.leaves=Array.from({length:4},(_,i)=>layer(this.doors,mat,1,1,4+i));
+    mat.anisotropy=4;
+    this.leaves=Array.from({length:4},(_,i)=>layer(this.doors,mat,cv.doorWidth/4,cv.doorHeight,4+i));
     this.tapPoint=new THREE.Vector2();
     const contact=document.createElement('canvas');contact.width=320;contact.height=96;
     const g=contact.getContext('2d');g.scale(1,.3);
@@ -3745,20 +3752,15 @@ class BusEntrance{
     const elapsed=p.mode==='paused'?p.pausedAt:p.elapsed;
     const t=doorwayClock(p,mode==='pickup'?elapsed:p.heldAt??0);
     const open=this.open=doorFraction(p);
-    // Side wall in metres. Equal-size leaves follow the hinge arc, then
-    // project about the road vanishing point, including near-edge expansion.
-    const {f,side,far,near}=cv,leaf=cv.doorWidth/4;
-    const dz=leaf*Math.cos(open*1.49),dx=leaf*Math.sin(open*1.49);
-    for(let i=0;i<4;i++){
+    // Both pairs hinge at fixed posts. Their joint axes meet exactly at
+    // the middle of the opening when shut. Only rigid transforms change.
+    const angle=open*1.49,leaf=cv.doorWidth/4;
+    const dz=leaf*Math.cos(angle),x=cv.side-leaf*Math.sin(angle)*.5;
+    for(let i=0;i<this.leaves.length;i++){
       const part=this.leaves[i],outer=i===0||i===3;
-      const a=part.geometry.attributes.position;
-      for(let j=0;j<2;j++){
-        const joint=i+j,depth=joint<=2&&i<2?far-joint*dz:near+(4-joint)*dz;
-        const k=f/depth, x=cv.cx+(side-(joint%2?dx:0))*k;
-        const top=cv.cy+(cv.eye-cv.doorHeight)*k,bottom=cv.cy+cv.eye*k;
-        a.setXYZ(j,x-836,470.5-top,0);a.setXYZ(j+2,x-836,470.5-bottom,0);
-      }
-      a.needsUpdate=true;
+      const z=i<2?-cv.far+(i+.5)*dz:-cv.near-(3.5-i)*dz;
+      part.position.set(x,cv.doorHeight*.5-cv.eye,z);
+      part.rotation.y=-Math.PI*.5+(i%2?angle:-angle);
       const shade=(.76+.21*open)*(1-open*(outer?.25:.05))+(p.street||0)*.24;
       part.material.color.setRGB(shade,shade,shade);
     }
@@ -3774,7 +3776,7 @@ class BusEntrance{
       r.setScissor(w-width,0,width,h);
       r.setScissorTest(true);
     }
-    r.render(this.doors,this.camera);
+    r.render(this.doors,this.doorCamera);
     if(open>0)r.setScissorTest(false);
   }
   pose(id,index,x,top,h,lum,stride){
@@ -5374,6 +5376,15 @@ void main(){
     float strip=.039+.058*exp(-abs(jamb-4.)*.75)+.088*exp(-abs(jamb-13.)*.85);
     strip+=texture2D(noiseMap,px/271.).r*.018;
     cab=mix(vec4(vec3(.91,.94,1.)*strip,1.),cab,cab.a);
+  }
+  // The fixed rubber header follows the top edge of the door, behind
+  // the painted lamp housing. Even on a bright platform no sky leaks in.
+  if(jamb<=0.){
+    float seal=${cv.cy.toFixed(1)}-(px.x-${cv.cx.toFixed(1)})*${((cv.doorHeight-cv.eye)/cv.side).toFixed(8)}+2.-px.y;
+    if(seal>0.){
+      float rim=.024+.048*exp(-abs(seal-3.)*.78)+.009*texture2D(noiseMap,px/271.).r;
+      cab=mix(vec4(rim,rim,rim,1.),cab,cab.a);
+    }
   }
   vec2 dial=px-vec2(428.,635.);
   if(length(dial)<46.){
