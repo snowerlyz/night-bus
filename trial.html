@@ -366,15 +366,35 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
   font:700 1.62cqw "DFKai-SB","BiauKai","KaiTi",var(--serif);transform:rotate(-1.9deg);text-shadow:none;
 }
 #stage .slip small,#stage #ticket #continueNight{position:absolute;left:var(--seal-x);top:53%;transform:translate(-50%,-50%) rotate(-1deg);margin:0;padding:0;border:0;color:#963424;mix-blend-mode:multiply;opacity:.9;white-space:nowrap;letter-spacing:.02em}
-#stage #home::after{content:"按紅色引擎鈕發車";margin-top:1.16cqh;font:600 1.59cqw var(--serif);letter-spacing:.13em;color:#f1cd9e;text-shadow:0 2px 7px black,0 0 6px #000}
+#stage .departure{display:flex;align-items:center;justify-content:center;gap:1.08cqw;white-space:nowrap;
+  font:600 1.59cqw var(--serif);letter-spacing:.1em;color:#f1cd9e;text-shadow:0 2px 7px black,0 0 6px #000}
+#stage #resetHome{pointer-events:auto;gap:.36em;min-height:max(40px,4.3cqw);font-size:.95em;
+  color:#e4c6a3;letter-spacing:.08em;text-decoration:underline;text-underline-offset:.27em;text-decoration-color:#c29369a6}
+#stage #resetHome svg{width:1.14em;height:1.14em}
+#stage #resetHome::before{content:"";height:1em;border-left:1px solid #e4c6a369;margin-right:.67cqw}
+#stage #resetHome:hover{color:#ffe8c0}
 #stage #sheet{display:block;overflow:hidden;pointer-events:none;backdrop-filter:none;padding:0;
   background:linear-gradient(110deg,#0009 0%,#05070936 54%,transparent 77%)}
-#stage #sheet section,#stage #ledger article{
+#stage #sheet section,#stage #ledger article,#stage #resetPrompt{
   position:absolute;left:3.7%;top:3.5%;pointer-events:auto;box-sizing:border-box;width:33.4cqw;max-width:none;height:auto;aspect-ratio:2/3;
   background:url('assets/manifestBoard.webp') center / contain no-repeat;filter:drop-shadow(.1em .4em 1em #0009);
   border:0;box-shadow:none;max-height:none;padding:14.2cqw 3.86cqw 3.6cqw 4.67cqw;margin:0;text-shadow:none;
   color:#312219;text-align:center;letter-spacing:.04em;font:600 1.47cqw/1.48 "DFKai-SB","BiauKai","KaiTi",var(--serif);
 }
+#stage #resetPrompt{position:fixed;inset:0;margin:auto;padding:15cqw 4.1cqw 3.8cqw;overflow:hidden;
+  font-size:1.72cqw;line-height:1.58;letter-spacing:.03em}
+#stage #resetPrompt::backdrop{background:#010406c9;backdrop-filter:blur(4px)}
+#resetNight{font-size:1.53cqw;letter-spacing:.14em;color:#7e321e}
+#resetHeading{font:700 2.78cqw/1.4 "DFKai-SB",var(--serif);margin:.65cqw 0;color:#411e10;letter-spacing:.04em}
+#resetMessage{margin:1.35cqw 0 0;color:#412617;text-align:left;text-wrap:pretty}
+.resetChoices{position:absolute;inset:auto 4cqw 6.7cqw;display:flex;align-items:center;justify-content:space-between;
+  border-top:1px solid #78432666;padding-top:.86cqw}
+#stage .resetChoices button{min-height:max(40px,5.8cqw);min-width:8.25cqw;padding:0 .7em;font:inherit;font-weight:700;
+  color:#483522;text-shadow:none;letter-spacing:.07em;text-decoration:underline;text-underline-offset:.24em}
+#stage .resetChoices #resetConfirm{color:#8b2316}
+#stage .resetChoices button:focus-visible{outline:2px solid #69341d;outline-offset:-.1cqw}
+#stage .resetChoices button:hover{color:#b12612}
+@media(orientation:portrait) and (pointer:coarse){#stage #resetPrompt{transform:rotate(90deg)}}
 #stage #ledger small{display:none}
 #stage #sheet nav button{filter:none}
 #stage #ledger header{margin:0}
@@ -437,6 +457,9 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #stage #sheet #sheetActions button svg{width:1.1em;height:1.1em}
 #stage #sheet #sheetActions button{padding-top:1.8cqw}
 #stage #sheet #endLinks button{padding-top:1.2cqw}
+.paused #stage #sheet #endLinks{padding-left:0;gap:.9cqw}
+#stage #sheet #endLinks #resetPause{height:6cqw;color:#802b20;letter-spacing:.06em}
+#stage #sheet #resetPause:before{content:"";height:1em;border-left:1px solid #7e36195e;margin-right:.56cqw}
 #stage #sheet #endLinks #supportAuthor:before{margin-right:.2cqw}
 /* The lost riders own the middle of the dispatch. Keep the next clue and
    engine hint on their own lines, clear of the portraits and stop name. */
@@ -483,6 +506,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
 <symbol id="phones" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="4.4" height="8" rx="1.5"/><rect x="16.6" y="12" width="4.4" height="8" rx="1.5"/></symbol>
 <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="rewind" viewBox="0 0 24 24"><path d="M3 5v6h6M3.5 11a8.8 8.8 0 1 1 2.4 7"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="beam" viewBox="0 0 24 24"><path d="M12 5a14 14 0 0 0 0 14q10 0 10-7T12 5M2 6h5m-5 4h5m-5 4h5m-5 4h5"/></symbol>
 </defs></svg>
@@ -496,6 +520,9 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       <div class="byline"><i></i>NIGHT BUS<i></i></div>
     </div>
     <aside id="ticket" class="slip" role="img"><small id="continueNight"></small></aside>
+    <div class="departure"><span>按紅色引擎鈕發車</span>
+      <button id="resetHome" aria-haspopup="dialog" aria-controls="resetPrompt"><svg aria-hidden="true"><use href="#rewind"/></svg>清除進度重玩</button>
+    </div>
   </div>
   <div id="foot"><svg><use href="#phones"/></svg>建議配戴耳機</div>
   <button class="part" id="start" aria-label="按紅色引擎鈕開始行駛" aria-keyshortcuts="Enter Escape"></button>
@@ -571,6 +598,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       </div>
       <div id="endLinks">
         <button id="leave">回到主畫面</button>
+        <button id="resetPause" aria-haspopup="dialog" aria-controls="resetPrompt" hidden>清除進度重玩</button>
         <button id="supportAuthor" aria-label="贊助作者（另開分頁）" hidden><svg aria-hidden="true"><use href="#heart"/></svg>贊助作者</button>
       </div>
     </section>
@@ -586,6 +614,15 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
     </article>
   </aside>
 
+  <dialog id="resetPrompt" aria-labelledby="resetHeading" aria-describedby="resetNight resetMessage">
+    <div id="resetNight"></div>
+    <h2 id="resetHeading">從第一夜重玩？</h2>
+    <p id="resetMessage" role="status"></p>
+    <div class="resetChoices">
+      <button id="resetCancel" autofocus>取消</button>
+      <button id="resetConfirm">清除並重玩</button>
+    </div>
+  </dialog>
   <div id="load" role="status">正在發動引擎…</div>
 </main>
 <script>/*
@@ -5627,7 +5664,9 @@ function dealRoute(night){
   return lines;
 }
 const checkpointKey='nightBusNextShift2';
+let temporaryRun=false;
 function writeTicket(ticket){
+  if(temporaryRun)return ticket;
   try{localStorage.setItem(checkpointKey,JSON.stringify(ticket))}catch{}
   return ticket;
 }
@@ -5648,6 +5687,18 @@ function readNight(){
   return writeTicket({level,seed,recent,missed,terminals});
 }
 let nextNight=readNight();
+function restartFirstNight(sessionOnly=false){
+  const fresh={level:1,seed:shiftSeed(1,Math.random()*routeSpace),recent:[],terminals:[],missed:[]};
+  // Keep a valid first-night ticket in place: deleting this key would
+  // import progress from the older, separate game on the next load.
+  if(!sessionOnly){
+    try{localStorage.setItem(checkpointKey,JSON.stringify(fresh))}
+    catch{return false}
+  }
+  temporaryRun=sessionOnly;
+  nextNight=fresh;
+  return true;
+}
 function saveNight(){
   const {night,leftBehind}=state;
   const recent=nextNight.recent.concat(night.stops.map(p=>p.name)).slice(-200);
@@ -6041,6 +6092,7 @@ function sheet(mode) {
     }[upcoming.clue];
   }
   $('inspect').hidden=help||p.level===1||p.passengers===0;
+  $('resetPause').hidden=!pause;
   $('supportAuthor').hidden=!['won','slain','crashed'].includes(mode);
   $('sheet').scrollTop=0;
   $('instructions').hidden=!help;$('leave').hidden=help;
@@ -6208,6 +6260,29 @@ function bind(){
   $('help').onclick=()=>sheet('help');
   $('next').onclick=resume;
   $('leave').onclick=home;
+  const reset=$('resetPrompt');
+  let sessionOnly=false;
+  $('resetHome').onclick=$('resetPause').onclick=()=>{
+    if(reset.open||state.rosterOpen||!['home','paused'].includes(state.mode))return;
+    sessionOnly=false;
+    $('resetNight').textContent='目前進度　第 '+nextNight.level+' 夜';
+    $('resetMessage').textContent='將清除這台裝置上的試玩進度、站名與漏載紀錄。清除後無法復原。';
+    $('resetConfirm').textContent='清除並重玩';
+    reset.showModal();
+  };
+  $('resetCancel').onclick=()=>reset.close();
+  $('resetConfirm').onclick=()=>{
+    if(!reset.open)return;
+    if(!restartFirstNight(sessionOnly)){
+      sessionOnly=true;
+      $('resetMessage').textContent='瀏覽器無法寫入存檔。這次可以從頭玩，但原進度尚未清除。';
+      $('resetConfirm').textContent='僅本次重玩';
+      $('resetCancel').focus();
+      return;
+    }
+    reset.close();
+    keys.clear();start();
+  };
   $('supportAuthor').onclick=()=>window.open(location.protocol==='file:'
     ?'https://snowerlyz.github.io/night-bus/support.html':'support.html','_blank','noopener,noreferrer');
   $('pauseBtn').onclick=pause;
@@ -6218,6 +6293,10 @@ function bind(){
   if(!document.fullscreenEnabled)$('fullscreen').hidden=true;
   $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('無法切換全螢幕')}};
   window.addEventListener('keydown',e=>{
+    if(reset.open){
+      if(e.repeat)e.preventDefault();
+      return;
+    }
     if(e.metaKey||e.ctrlKey||e.altKey)return;
     if(e.code==='KeyL'&&!e.repeat){toggleRoster();return}
     if(e.code==='KeyR'&&!e.repeat){replaceWard();return}
