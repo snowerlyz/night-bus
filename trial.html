@@ -354,6 +354,20 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #stage #decision{bottom:auto;top:48.5%;left:36%;transform:translate(-50%,-50%);font-size:1.57cqw}
 #stage #feedback,#stage #hint{left:37%;top:56%;max-width:82%;font-size:1.68cqw}
 #stage #hint{font-size:1.55cqw}
+.play #stage.beam-guide #feedback{visibility:hidden}
+.play #stage.beam-guide #hint{
+  top:54%;left:41.1%;color:#ffe2ad;font:700 max(12px,2cqw)/1.35 var(--serif);
+  letter-spacing:.055em;padding:.34em 1.9em;pointer-events:none;
+  background:linear-gradient(90deg,transparent,#120d08ed 13%,#120d08ed 87%,transparent)
+}
+.play #stage.beam-guide:not(.reading) #highBeam::before{
+  content:"";position:absolute;left:44.8%;top:6%;width:13%;aspect-ratio:1;pointer-events:none;
+  border:solid #ffd590;border-width:0 .35cqw .35cqw 0;transform:translateX(-50%) rotate(45deg);
+  filter:drop-shadow(0 0 .33cqw #ed850b);animation:beamGuide 1.05s ease-in-out infinite
+}
+@keyframes beamGuide{50%{top:15%;opacity:.7}}
+@media(prefers-reduced-motion:reduce){.play #stage.beam-guide:not(.reading) #highBeam::before{animation:none}}
+#stage.reading.beam-guide #hint{visibility:hidden}
 #stage #pauseBtn::after,#stage.key-on :is(#next,#start)::after,#stage.pull-in #brake::after,
 #stage #highBeam[aria-pressed=true]::after,#stage.close-now #shift::after{
   content:"";display:block;position:absolute;pointer-events:none;border-radius:50%;aspect-ratio:1;
@@ -571,7 +585,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
       <button class="part" id="shift" data-code="KeyW" aria-label="開車、加速、關門" aria-keyshortcuts="W ArrowUp"></button>
       <button class="part" id="brake" data-code="Space" aria-label="煞車、靠站、開門" aria-keyshortcuts="Space S ArrowDown"></button>
     </div>
-    <div id="hint"></div>
+    <div id="hint" role="status" aria-atomic="true"></div>
     <button class="part" type="button" id="evade" aria-label="握方向盤閃避車外鬼" aria-keyshortcuts="E" hidden><i id="evadeBar" hidden></i></button>
     <div id="wheelCall" hidden>點方向盤閃避</div>
   </div>
@@ -5067,6 +5081,7 @@ class DriverPanel{
     this.handle.material.color.setRGB(arriving?1.9:.97,arriving?.85:.92,.81);
     this.brakeTape.material.color.setScalar(arriving?1.56:1.21);
     this.beamTape.material.color.setScalar(p.high?1.04+.54*p.beamOutput:
+      mode==='play'&&p.fogLesson?1.85+.27*Math.sin(6*p.time):
       !p.menu&&p.whiteout>.15?1.62+.2*Math.sin(6*p.time):1.02);
     this.book.visible=mode==='home';
     this.clip.visible=this.rosterTape.visible=!p.menu&&p.level>1&&!p.rosterOpen&&['play','queue','pickup','dismiss'].includes(mode);
@@ -6303,6 +6318,23 @@ function writeTicket(ticket){
   try{localStorage.setItem(checkpointKey,JSON.stringify(ticket))}catch{}
   return ticket;
 }
+// Keep each fog reminder through retries, even if the relay cuts out.
+const beamLessonLimit=3;
+function carryBeamLessons(from,to){
+  if(Array.isArray(from?.beamLessons)){
+    const keys=from.beamLessons.filter(k=>typeof k==='string'&&/^\d+:\d+$/.test(k));
+    if(keys.length)to.beamLessons=[...new Set(keys)].slice(0,beamLessonLimit);
+  }
+  return to;
+}
+function guideBeam(level,zone){
+  const key=level+':'+zone.i;
+  const seen=nextNight.beamLessons??=[];
+  if(seen.includes(key))return true;
+  if(seen.length>=beamLessonLimit)return false;
+  seen.push(key);writeTicket(nextNight);
+  return true;
+}
 function readNight(){
   let data,legacy=false;
   try{
@@ -6317,7 +6349,7 @@ function readNight(){
     Number.isInteger(c.num)&&c.num>=1&&c.num<=STOP_POOL.length&&ghostForms.includes(c.form)&&maleCast.has(c.id)===maleForms.has(c.form))
     .map(({id,num,slot,form,stop})=>({id,num,slot,form,stop:legacy?STOP_POOL[num-1].name:String(stop||'').slice(0,5)})):[];
   const terminals=Array.isArray(data?.terminals)?data.terminals.filter(n=>typeof n==='string'&&n.length===4).slice(-40):[];
-  return writeTicket({level,seed,recent,missed,terminals});
+  return writeTicket(carryBeamLessons(data,{level,seed,recent,missed,terminals}));
 }
 let nextNight=readNight();
 function restartFirstNight(sessionOnly=false){
@@ -6346,7 +6378,7 @@ function saveNight(){
     seed=shiftSeed(level,seed+1);
   }
   const missed=nextNight.missed.concat(leftBehind.map(({id,num,slot,form,stop})=>({id,num,slot,form,stop})));
-  nextNight=writeTicket({level,seed,recent,missed,terminals});
+  nextNight=writeTicket(carryBeamLessons(nextNight,{level,seed,recent,missed,terminals}));
 }
 function selectStops(night){
   BUS_STOPS=night.stops;
@@ -6693,6 +6725,7 @@ function start(){
   // No stowaways are dealt. The original boarding effects remain available.
   $('stage').classList.toggle('teaching',nextNight.level===1);
   state.beamAt=0;state.beamOutput=0;state.whiteout=0;
+  state.fogZone=null;state.fogLit=false;state.fogLesson=null;
   $('highBeam').title=night.twist==='lowBeam'?'遠燈接觸不良，熄滅後可再開 H':'切換遠光燈 H';
   $('highBeam').setAttribute('aria-label',$('highBeam').title);
   Object.assign(state,{s:30,people,level:nextNight.level,speed:0,wheel:0,gas:false,high:0,menu:false,passengers:0,
@@ -6785,6 +6818,8 @@ function setBeam(on){
   $('highBeam').style.removeProperty('--relay');
   document.body.classList.toggle('high',on);
   $('highBeam').setAttribute('aria-pressed',String(on));
+  if(on&&state.fogZone)state.fogLit=true;
+  if(state.mode==='play'&&state.fogZone)hud();
 }
 function switchBeam(){
   if(state.mode!=='play'||state.rosterOpen)return;
@@ -6807,9 +6842,16 @@ function drivingFog(p,travel,dt){
   const sm=THREE.MathUtils.smoothstep;
   // A dark bus stays inside the bank, even if it passes the far edge.
   // Count only distance actually travelled. Braking gives time to react.
-  const bank=p.night.fogBanks.find(b=>p.s>=b.start&&p.s<b.end);
+  const near=p.night.fogBanks.find(b=>p.s>=b.start-15&&p.s<b.end);
+  const bank=near&&p.s>=near.start?near:null;
   const lost=p.blindMetres>0&&!p.high;
   const clear=p.pullingIn||p.extra||p.threat||p.doorScare;
+  // The advance cue must not start the fog or the collision timer.
+  const zone=clear?null:near||(lost?p.fogZone:null);
+  if(zone!==p.fogZone){
+    p.fogZone=zone;p.fogLit=false;p.fogLesson=null;
+  }
+  if(zone&&p.high)p.fogLit=true;
   if(!clear&&(bank||lost)){
     if(!p.high)p.blindMetres+=travel;
     else p.blindMetres=0;
@@ -6832,10 +6874,19 @@ function hud(){
   $('routeLabel').textContent='剩餘 '+((state.end-state.s)/1000).toFixed(2)+' km';
   $('progress').style.width=clamp(100*(state.s-30)/(state.end-30),0,100)+'%';
   const d=distance();
-  let msg='';
-  if(state.mode==='play'&&toastTime<=0&&!state.extra&&!state.threat){
-    if(state.blindMetres>21)msg='快撞上護欄了！開遠燈或煞車';
-    else if(state.whiteout>.22&&!state.high)msg='濃霧　·　開「遠燈」或按 H';
+  let msg='',guide=false;
+  const zone=state.fogZone;
+  const driving=state.mode==='play'&&!state.extra&&!state.threat;
+  if(driving&&zone&&!state.high&&!state.berth&&(toastTime<=0||state.s>=zone.start-8)){
+    guide=state.fogLesson??=guideBeam(state.level,zone);
+    if(guide&&toastTime>0)toast('');
+  }
+  if(driving&&toastTime<=0){
+    if(!state.high&&state.blindMetres>21)msg='快撞上護欄了！開遠燈或煞車';
+    else if(guide){
+      const prefix=state.fogLit?'遠燈熄了':state.s<zone.start?'前方濃霧':'濃霧擋住視線';
+      msg=prefix+'，點「遠燈」或按 H';
+    }
     else if(state.pullingIn)msg='正在靠站　·　停妥自動開門';
     else if(state.berth){
       const count=state.berth.line.length-state.berth.cursor;
@@ -6845,7 +6896,8 @@ function hud(){
     else if(state.braking&&state.speed===0)msg='尚未到站　·　鬆開煞車繼續行駛';
     else if(!state.person&&state.s>=terminal.start)msg=state.night.destination.name+'終點站　·　自動靠站';
   }
-  $('hint').textContent=msg;
+  $('stage').classList.toggle('beam-guide',guide);
+  if($('hint').textContent!==msg)$('hint').textContent=msg;
 }
 function tick(dt){
   const p=state;
