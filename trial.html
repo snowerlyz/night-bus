@@ -257,7 +257,6 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 }
 #ticket{position:relative;margin-top:3.6cqh;padding:.54em 1em .52em;display:flex;align-items:center;gap:.75em}
 #ticket #continueNight{color:#842f21;border:1px solid #842f21aa;font-size:.81em;letter-spacing:.03em;line-height:1.5;padding:0 .34em;margin:0;transform:rotate(-3deg)}
-#dispatch{margin:.8em auto 1.1em;padding:.41em .9em;width:max-content;font-size:1.35cqw}
 #home #menuButtons{margin-top:3cqh}
 #faces{position:absolute;left:6.3%;top:18.7%;display:grid;grid-template-columns:repeat(4,3.6cqw);gap:.45cqw;filter:saturate(.66);pointer-events:none}
 #faces .mug{width:3.6cqw;height:4.3cqw;border:.12cqw solid #958772;border-radius:1px;background:#2c2923;box-shadow:0 .3cqw .7cqw #000b;transform:rotate(-2deg)}
@@ -269,7 +268,6 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #highBeam:disabled{color:#665e56;border-color:#433830;cursor:default}
 @container (max-width:960px){
   #ticket{font-size:1.78cqw;padding:.45em .67em}
-  #dispatch{font-size:1.65cqw}
   #faces{top:21%}
   #spare{font-size:1.65cqw}
 }
@@ -420,9 +418,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
   font:700 1.62cqw "DFKai-SB","BiauKai","KaiTi",var(--serif);transform:rotate(-1.9deg);text-shadow:none;
 }
 #stage .slip small,#stage #ticket #continueNight{position:absolute;left:var(--seal-x);top:53%;transform:translate(-50%,-50%) rotate(-1deg);margin:0;padding:0;border:0;color:#963424;mix-blend-mode:multiply;opacity:.9;white-space:nowrap;letter-spacing:.02em}
-#stage #engineHint,#stage #home::after{position:absolute;top:52%;left:50%;transform:translateX(-50%);font:600 1.59cqw var(--serif);letter-spacing:.13em;white-space:nowrap;color:#f1cd9e;text-shadow:0 2px 7px black,0 0 6px #000}
-#stage #home::after{content:"按紅色引擎鈕發車";left:129.4%;top:21.9cqw}
-#stage #dispatch{position:absolute;top:28%;left:41%;margin:0}
+#stage #home::after{content:"按紅色引擎鈕發車";margin-top:1.16cqh;font:600 1.59cqw var(--serif);letter-spacing:.13em;color:#f1cd9e;text-shadow:0 2px 7px black,0 0 6px #000}
 #stage #sheet{display:block;overflow:hidden;pointer-events:none;backdrop-filter:none;padding:0;
   background:linear-gradient(110deg,#0009 0%,#05070936 54%,transparent 77%)}
 #stage #sheet section,#stage #ledger article{
@@ -431,11 +427,8 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
   border:0;box-shadow:none;max-height:none;padding:14.2cqw 3.86cqw 3.6cqw 4.67cqw;margin:0;text-shadow:none;
   color:#312219;text-align:center;letter-spacing:.04em;font:600 1.47cqw/1.48 "DFKai-SB","BiauKai","KaiTi",var(--serif);
 }
-#stage #sheet #eyebrow,#stage #ledger small{display:none}
-#stage #sheet #instructions strong{color:#7c2913}
+#stage #ledger small{display:none}
 #stage #sheet nav button{filter:none}
-#stage #sheet #summary{margin:1em 0}
-#stage #sheet #endLinks{margin-top:1.15em}
 #stage #ledger header{margin:0}
 #stage #ledger #tally{padding:0;margin:.3em 0 .5em;font-size:1.32cqw}
 #stage #ledger #names .entry{grid-template-columns:3.1em 2.7em minmax(0,1fr) 4.1em;gap:.3em;font-size:1.24cqw;height:3.7em}
@@ -446,13 +439,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #stage #sheet button:focus-visible,#stage #ledger button:focus-visible{outline:1px dotted #7c2913;outline-offset:0}
 #stage #sheet button:hover,#stage #ledger button:hover{filter:none}
 #stage :is(#sheet,#ledger) h2{margin:.15em 0;font:700 2.8cqw/1.25 "DFKai-SB",var(--serif);color:#35190e;letter-spacing:.12em;text-shadow:none}
-#stage #sheet #summary,#stage #tally{color:#502e1d;text-shadow:none;line-height:1.5;margin:.56em 0;letter-spacing:.05em;font-size:1.06em}
-#stage #sheet #summary b{color:#8f2c19;font-size:1.24em}
-#stage #sheet #instructions{font:600 1.5cqw/1.35 "DFKai-SB",var(--serif);margin:.3em 0 0;color:#291e17;letter-spacing:.02em}
-#stage #instructions p{margin:.44em 0}
-#stage #sheet .helpKeys{padding:.44em 0;gap:.15em .44em;font-size:.83em;color:#82250f;margin-top:.66em;border-block:1px solid #8034185e;grid-template-columns:repeat(3,auto);white-space:nowrap}
-#stage #sheet nav{display:none;position:static;color:#422519;font:inherit;gap:.9em;margin:1.15em auto}
-.paused #stage #sheet nav{display:flex;justify-content:center}
+#stage #tally{color:#502e1d;text-shadow:none;line-height:1.5;margin:.56em 0;letter-spacing:.05em;font-size:1.06em}
 #stage #sheet button,#stage #ledger button{
   display:inline-flex;align-items:center;justify-content:center;gap:.45em;padding:.45em .26em;margin:.12em 0;width:auto;height:auto;min-height:2.32em;
   border:none;border-radius:0;background:none;box-shadow:none;color:#64371d;letter-spacing:.06em;font:700 1.6cqw/1.3 "DFKai-SB",var(--serif);text-shadow:none;text-decoration:underline;text-underline-offset:.22em;
@@ -460,7 +447,52 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #stage #sheet button:hover,#stage #ledger button:hover{color:#952110}
 #stage #supportAuthor svg{color:#922409}
 #stage #sheet #supportAuthor:before{border-color:#733a2677}
-#stage #sheet #endLinks{gap:.28em}
+/* One paper for the whole dispatch. Each text baseline follows the
+   photographed rulings, with verbs on the short side of the margin. */
+#stage #sheet section{
+  --rule:2.49cqw;--gutter:4.74cqw;
+  display:grid;grid-template-rows:repeat(13,var(--rule));grid-template-columns:100%;
+  padding:14.65cqw 4cqw 0 4.1cqw;
+}
+#stage #sheetTitle,#stage #sheet #summary,#stage #sheetActions,#stage #sheet #endLinks{
+  display:flex;align-items:center;justify-content:center;white-space:nowrap;margin:0;padding:0;
+}
+#stage #sheet section>*{grid-column:1;min-width:0}
+#stage #sheetTitle{grid-row:1/3;display:grid;grid-template-columns:var(--gutter) 1fr;align-self:center}
+#stage #sheet #sheetTitle{padding:0;gap:0}
+#stage #sheet #sheetTitle h2{justify-self:center}
+#stage #sheet #heading{margin:0;font-size:2.46cqw;line-height:1.14;letter-spacing:.07em}
+#stage #sheet #eyebrow{margin:0;letter-spacing:.015em;color:#8c3020;font:700 1.41cqw/1.2 "DFKai-SB",var(--serif)}
+#stage #sheet #summary{grid-row:3;padding-left:var(--gutter);font-size:1.59cqw;letter-spacing:.025em;color:#412218;text-shadow:none}
+#stage #sheet #summary b{font-size:1.74cqw;color:#722416;text-shadow:none}
+#stage #sheet #dispatch{grid-row:5/9;padding:0;margin:0;width:100%}
+#stage #sheet #instructions{grid-row:3/13;margin:0;max-width:none}
+#stage #sheet :is(#dispatch,#instructions) p,#stage #sheet #engineHint{
+  display:grid;grid-template-columns:var(--gutter) 1fr;column-gap:.84cqw;
+  text-align:left;margin:0;color:#2d1a10;white-space:nowrap;letter-spacing:.015em;
+  font:600 1.67cqw/var(--rule) "DFKai-SB","BiauKai","KaiTi",var(--serif);
+}
+#stage #sheet :is(#dispatch,#instructions,#engineHint) b{
+  text-align:center;font-size:1.57cqw;color:#7c3520;letter-spacing:.06em;
+}
+#stage #clueText{color:#751e13;font-weight:800}
+#stage #sheet #engineHint{grid-row:9}
+#stage #sheet #engineHint strong{color:#701b10}
+.help #stage #sheet #engineHint{grid-row:13}
+#stage #sheetActions{grid-row:10/12;gap:.85cqw;padding-left:var(--gutter)}
+#stage #sheet nav{display:none;position:static;gap:1.06cqw;margin:0;font:inherit}
+.paused #stage #sheet nav{display:flex}
+#stage #sheet #endLinks{grid-row:12/14;padding-left:var(--gutter);gap:.3cqw}
+#stage #sheet :is(#sheetActions,#endLinks) button{
+  height:4.8cqw;min-height:0;padding:0 .28cqw;margin:0;gap:.35cqw;font-size:1.57cqw;
+  text-decoration-thickness:.055em;text-underline-offset:.19em;
+}
+#stage #sheet #sheetActions button svg{width:1.1em;height:1.1em}
+#stage #sheet #sheetActions button{padding-top:1.8cqw}
+#stage #sheet #endLinks button{padding-top:1.2cqw}
+#stage #sheet #endLinks #supportAuthor:before{margin-right:.2cqw}
+#stage #sheet #missedPanel{grid-row:4/9}
+
 #stage #missedPanel{font-size:1.18cqw;width:100%;margin:.22em 0;background:#51241413;border-block:1px solid #562a1e5c;box-shadow:none}
 #stage .missedHeading{padding:.43em .45em;background:#58130812}
 #stage .missedHeading :is(strong,span),#stage .missedRow small{color:#6d2115}
@@ -547,32 +579,40 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
   <div id="impactRed" aria-hidden="true"></div>
   <div id="cut"></div>
   <div id="sheet" hidden>
-    <section>
-      <div id="eyebrow"></div><h2 id="heading"></h2>
-      <div id="instructions" hidden>
-        <p>看今晚的紙條。拉「煞車」靠站，乘客依序上車。</p>
-        <p><strong>只擋可疑的那一位。</strong>輪到他時推「開車」關門。鬼撲窗時拉「煞車」，牠滑落後再接下一位。</p>
-        <p>車上比登記多了人，發車後五秒內點符袋。一張符驅一隻鬼。</p>
-        <p>路上遇鬼，方向盤亮紅光再點它閃避。</p>
-        <div class="helpKeys"><span>開車 W</span><span>煞車 空白鍵</span><span>換符 R</span><span>閃避 E</span><span>遠燈 H</span><span>暫停 Esc</span></div>
-      </div>
+    <section aria-labelledby="heading">
+      <header id="sheetTitle"><span id="eyebrow"></span><h2 id="heading"></h2></header>
       <div id="summary"></div>
-      <nav>
-        <button id="mute" title="切換音效 M" aria-label="關閉音效"><svg><use href="#sound"/></svg>音效</button>
-        <button id="fullscreen" title="切換全螢幕" aria-label="全螢幕"><svg><use href="#full"/></svg>全螢幕</button>
-      </nav>
+      <div id="instructions" hidden>
+        <p><b>靠站</b><span>拉「煞車」或按空白鍵</span></p>
+        <p><b>辨認</b><span>看紙條，只擋可疑的那位</span></p>
+        <p><b>關門</b><span>推「開車」桿或按 W</span></p>
+        <p><b>重開</b><span>鬼撲窗時拉「煞車」<br>牠滑落後再接下一位</span></p>
+        <p><b>換符</b><span>車上人數比登記多時<br>發車後五秒內點符袋<br>或按 R，一符驅一鬼</span></p>
+        <p><b>閃避</b><span>亮紅時點方向盤或按 E</span></p>
+        <p><b>按鍵</b><span>遠燈 H　暫停 Esc</span></p>
+      </div>
+      <div id="dispatch" hidden>
+        <p><b id="clueLabel">辨認</b><strong id="clueText"></strong></p>
+        <p><b>關門</b><span>輪到他時推「開車」桿</span></p>
+        <p><b>重開</b><span>鬼撲窗時拉「煞車」<br>牠滑落後再接下一位</span></p>
+      </div>
+      <p id="engineHint"><b></b><strong>按右側紅色「引擎」鈕</strong></p>
+      <div id="sheetActions">
+        <nav aria-label="駕駛設定">
+          <button id="mute" title="切換音效 M" aria-label="關閉音效"><svg><use href="#sound"/></svg>音效</button>
+          <button id="fullscreen" title="切換全螢幕" aria-label="全螢幕"><svg><use href="#full"/></svg>全螢幕</button>
+        </nav>
+        <button id="inspect" aria-label="查看乘客名冊" hidden>名冊</button>
+      </div>
       <div id="missedPanel" hidden>
         <div class="missedHeading"><strong>留在站牌的人</strong><span id="returnNote"></span></div>
         <div id="missedRows" tabindex="0" role="region" aria-label="漏載乘客的遺言"></div>
       </div>
-      <button id="inspect" hidden>查看乘客名冊</button>
       <div id="endLinks">
         <button id="leave">回到主畫面</button>
         <button id="supportAuthor" aria-haspopup="dialog" aria-controls="authorPage" hidden><svg aria-hidden="true"><use href="#heart"/></svg>贊助作者</button>
       </div>
     </section>
-    <aside class="slip" id="dispatch" role="img" hidden><small></small></aside>
-    <div id="engineHint"></div>
   </div>
   <button class="part" id="next" aria-label="引擎繼續" hidden></button>
   <aside id="ledger" role="dialog" aria-modal="true" aria-label="乘客名冊" hidden>
@@ -5862,19 +5902,28 @@ function sheet(mode) {
   paper.hidden=help;
   if(!help){
     const upcoming=mode==='won'?planNight(nextNight.seed):p.night;
-    clueSlip(paper,upcoming,mode==='won'?nextNight.level:p.level);
+    $('clueLabel').textContent=mode==='won'?'下夜':'辨認';
+    $('clueText').textContent={
+      repeat:'同一張臉，只擋第二次',
+      flash:'只擋在隊首變臉的人',
+      noShadow:'只擋腳下沒有影子的人'
+    }[upcoming.clue];
   }
   $('inspect').hidden=help||p.level===1||p.passengers===0;
   $('supportAuthor').hidden=!['won','slain','crashed'].includes(mode);
   $('sheet').scrollTop=0;
   $('instructions').hidden=!help;$('leave').hidden=help;
-  $('eyebrow').textContent=help?'HOW TO PLAY':pause?'PAUSED':slain||crashed?'GAME OVER':'第 '+p.level+' 夜　／　中央大道';
+  $('summary').hidden=help;
+  $('sheetActions').hidden=$('endLinks').hidden=help;
+  const number=help?nextNight.level:p.level;
+  $('eyebrow').textContent='第'+number+'夜';
+  $('eyebrow').style.fontSize=number<100?'':number<10000?'1.12cqw':'.94cqw';
   $('heading').textContent=help?'夜班須知':pause?'暫停駕駛':crashed?'破窗遇襲':slain?(p.passengers?'全車乘客遇害':'司機遇害'):'抵達總站';
   const restart=help?'返回':pause?'繼續行駛':mode==='won'?'下一夜':'重試這一夜';
   $('next').setAttribute('aria-label','按引擎鈕'+restart);
-  $('engineHint').textContent='按紅色引擎鈕'+restart;
+  $('engineHint').querySelector('b').textContent=help?'返回':pause?'續駛':mode==='won'?'發車':'重試';
   if(mode==='won')p.delivered=p.register.filter(r=>!r.dead).length;
-  $('summary').innerHTML=help?'':pause?'車上 '+(p.passengers+ghostCount(p))+' 人　·　登記 '+p.passengers+' 人':
+  $('summary').innerHTML=help?'':pause?'登記 '+p.passengers+' 人　·　車上 '+(p.passengers+ghostCount(p))+' 人':
     '<b>平安送達 '+p.delivered+' 人</b>';
 }
 function resume(){
