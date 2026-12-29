@@ -2869,24 +2869,36 @@ function stepMotion(id,t){
   return {bodyRise,footLift,thighAngle,upper:thighAngle-upperBind,lower:shinAngle-lowerBind};
 }
 const boardingTiming={entry:.68,threshold:1.065,clear:1.65,tap:2.22,close:2.70,front:2.98,step:.56,end:4.96};
+// The visible part of the open door is narrow. A rider outside the
+// forward field of view waits on the kerb, 49 cm beyond the sill.
+const doorLook={side:2.26,depth:2.56};
+function inspectionTime(p){return p.night?.clue==='flash'?1.83:boardingLead}
 // The curb-to-door walk runs in real seconds. The interior animation
 // keeps its own timecodes, including the step on the sill at 1.27 s.
 function planPlatformWalk(p){
   const person=p.person;
   const yaw=Math.atan((busPath(p.s+6)-busPath(p.s-1))/7);
   const c=Math.cos(yaw),s=Math.sin(yaw);
-  const side=turnSides[person.id];
-  const doorX=busPath(p.s)+side*c+cv.turnDepth*s;
-  const doorS=p.s+cv.turnDepth*c-side*s;
   const startS=person.waitingSpot?.along??person.s;
   const startX=routeX(startS)+(person.waitingSpot?.x??person.x);
+  // Project the curb position in metres (before perspective division).
+  // Allow for one half-head, stride sway and the trim of the right pillar.
+  // This path depends on geometry only, for both living and ghost riders.
+  const dx=startX-busPath(p.s),dz=startS-p.s;
+  const forward=dz*c+dx*s,right=dx*c-dz*s;
+  const blind=forward<=0||cv.f*(right+.19)>forward*(windscreen.right-cv.cx-22);
+  const doorPause=blind?inspectionTime(p):0;
+  const side=blind?doorLook.side:turnSides[person.id];
+  const depth=blind?doorLook.depth:cv.turnDepth;
+  const doorX=busPath(p.s)+side*c+depth*s;
+  const doorS=p.s+depth*c-side*s;
   const metres=Math.hypot(startS-doorS,startX-doorX);
   const elderly=person.id===3||person.id===7;
   const pace=elderly?1.17:1.36;
   const duration=Math.max(.86,metres/pace+.18);
   const count=Math.max(2,Math.round(duration/(elderly?.54:.49)));
   const beats=Array.from({length:count},(_,i)=>(i+.5)*duration/count);
-  return {startS,startX,doorX,doorS,duration,metres,beats,delay:duration-boardingTiming.entry};
+  return {startS,startX,doorX,doorS,duration,metres,beats,doorPause,delay:duration+doorPause-boardingTiming.entry};
 }
 // A brief weight transfer at each end, with a steady walking pace in
 // between. A smoothstep across the entire path makes the middle too fast.
@@ -2946,10 +2958,12 @@ function doorwayClock(p,seconds=p.elapsed){
 // Project the entire side step from the end of the platform walk. The
 // arm first comes into view in the clear opening. The pelvis crosses
 // the sill with the footfall at 1.27 s, then eases up to the farebox.
-function entryPosition(id,t){
-  const depth=cv.turnDepth;
-  const start=cv.cx+turnSides[id]*cv.f/depth;
-  const x=start+(fareTargets[id].x+14-start)*THREE.MathUtils.smoothstep(t,boardingTiming.entry,2.02);
+function entryPosition(id,t,plan){
+  const sm=THREE.MathUtils.smoothstep;
+  const fromKerb=!!plan?.doorPause;
+  const depth=cv.turnDepth+(fromKerb?(doorLook.depth-cv.turnDepth)*(1-sm(t,boardingTiming.entry,1.32)):0);
+  const start=cv.cx+cv.f*(fromKerb?doorLook.side/doorLook.depth:turnSides[id]/cv.turnDepth);
+  const x=start+(fareTargets[id].x+14-start)*sm(t,fromKerb ? .985 : boardingTiming.entry,2.02);
   return {x,depth,side:(x-cv.cx)*depth/cv.f};
 }
 const aisleSteps=[.5,1.5,2.5].map(n=>boardingTiming.front+n*boardingTiming.step);
@@ -3281,7 +3295,7 @@ class BusEntrance{
     const {front,end,step:period}=boardingTiming,elapsed=t-front;
     const walk=clamp(elapsed/(end-front-.05),0,1);
     const bob=-Math.cos(Math.PI*elapsed/period),sway=sm(front,front+period*.5);
-    const {depth:doorDepth,x:entryX}=entryPosition(id,t);
+    const {depth:doorDepth,x:entryX}=entryPosition(id,t,p.walkIn);
     const depth=doorDepth+(target.depth-doorDepth)*inward
       +(cv.scanDepth-.105-target.depth)*turn-1.051*walk*walk;
     const scale=cv.f/depth;
@@ -3293,7 +3307,8 @@ class BusEntrance{
     const crouch=.024*Math.sin(Math.PI*step)+.016*Math.sin(Math.PI*sm(1.27,1.57))
       +.012*sway*(1-bob*bob);
     const h=(castHeight[id]-crouch)*scale;
-    const base=cv.cy+(cv.eye+cv.deck-stride.bodyRise)*scale-h;
+    const curb=p.walkIn?.doorPause ? .132*(1-sm(.845,1.42)) : 0;
+    const base=cv.cy+(cv.eye+cv.deck-stride.bodyRise-curb)*scale-h;
     const top=base+(target.top-base-8*(1-reach))*inward*(1-turn);
     const frame=t<1.66?1:t<2.035?2:t<2.55?3:t<2.69?2:t<front?4:frontPose(id,t,aisleSteps);
     this.pose(id,frame,x,top,h,.55+.16*step+.12*inward-.32*walk,stride);
@@ -3330,7 +3345,7 @@ function stepWindowGhost(dt){
   const p=state,T=windowTime;
   if(!p.windowGhost){
     const walk=p.heldAt==null?0:walkFraction(p.heldAt,p.walkIn);
-    const step=entryPosition(p.person.id,doorwayClock(p,p.heldAt??0));
+    const step=entryPosition(p.person.id,doorwayClock(p,p.heldAt??0),p.walkIn);
     const slot=queueSlot(p,p.person,0);
     const along=p.person.s+slot*queueSpacing;
     const offset=routeX(along)+p.person.x-.022*slot-busPath(p.s);
@@ -4413,7 +4428,7 @@ class Walker {
     scene.add(this.mesh);
   }
   draw(person,view,state,rear,rank=0){
-    this.flashTarget=null;this.needsMirror=false;
+    this.flashTarget=null;
     const mode=state.mode==='paused'?state.pausedFrom:state.mode;
     const elapsed=state.mode==='paused'?state.pausedAt:state.elapsed;
     const lined=!rear&&['queue','pickup','dismiss'].includes(mode);
@@ -4429,10 +4444,18 @@ class Walker {
     const d=along-state.s;
     if(rear ? d>-.7||d< -58 : (!picking&&d<.05&&!(mode==='queue'&&!rank))||d>60){mesh.visible=false;return}
     const id=person.id, isGhost=person.ghost, form=person.form;
-    const atHead=mode==='queue'&&!rear&&!rank&&state.speed===0;
+    const plan=state.walkIn;
+    const walk=picking?walkFraction(approach,plan):0;
+    // A short stop can put the whole queue outside the windscreen. In
+    // that case wait for the rider to reach the actual open doorway.
+    const waiting=picking&&plan.doorPause>0&&walk>=1;
+    const turnAtDoor=waiting?doorwayClock(state,approach)-boardingTiming.entry:-1;
+    if(walk>=1&&(!waiting||turnAtDoor>=0)){
+      mesh.visible=false;return;
+    }
+    const atHead=!rear&&!rank&&state.speed===0&&(
+      (mode==='queue'&&!plan?.doorPause)||(mode==='pickup'&&waiting));
     const reveal=atHead&&isGhost&&person.clue==='flash';
-    const walk=picking?walkFraction(approach,state.walkIn):0;
-    if(walk>=1){mesh.visible=false;return}
     const height=castHeight[id], a=Math.abs(d);
     const phase=person.phase+t*(5.12+(id%6)*.16);
     // All waiting positions are measured from the local road centre,
@@ -4446,25 +4469,32 @@ class Walker {
       // The door is fixed in world space while parked. The driver's
       // breathing and camera roll should not move a waiting passenger.
       const {doorX,doorS}=state.walkIn;
-      this.doorPoint.set(doorX,height*.5,-doorS);
+      // Stay on the raised curb until the first step crosses the sill.
+      this.doorPoint.set(doorX,plan.doorPause?y:height*.5,-doorS);
       mesh.position.lerp(this.doorPoint,walk);
     }
     mesh.quaternion.copy(view.quaternion);
     mesh.rotation.x=0;mesh.rotation.z=0;
     mesh.scale.set(height*.65,height,1);
     // Only signal to an approaching bus. Frame 0 is the arms-down stance
-    // for both sets of passengers, including those left in the mirrors.
+    // for both sets of passengers facing the approaching bus.
     const calling=!lined&&!rear&&(state.menu||state.line?.includes(person));
     const frame=calling&&id<6 ? frameSeq[Math.floor(phase)%9] : 0;
     u.actor.value=this.images['cast'+id+'-'+frame];
     u.crop.value.set(0,0,1,1);
     const wave=id>=6&&calling&&Math.sin(t*2.43+person.phase)>.21;
     u.center.value.fromArray((walking?strideFaceCenter:faceCenter)[id]);
-    if(picking||walking||wave){
+    if(rear){
+      // A person left on the platform faces the approaching traffic.
+      // Use the rear-facing cell of their own gait sheet after passing.
+      u.actor.value=this.images.aisleWalk;
+      u.crop.value.set((id%4+.006)/12,1-(Math.floor(id/4)+.994)/3,.988/12,.988/3);
+      mesh.scale.x=height*.5;
+    }else if((picking&&(!waiting||turnAtDoor>-.17))||walking||wave){
       const info=boardingCast[id];
       const clock=picking?approach:moveTime;
-      const plan=picking?state.walkIn:move;
-      let fr=wave?0:frontPose(id,clock,plan.beats);
+      const stride=picking?plan:move;
+      let fr=wave?0:waiting?4:frontPose(id,clock,stride.beats);
       if(walking&&move.alternate&&fr>=6)fr=13-fr;
       const [l,T,r,b,anchor]=info.frames[fr];
       // The second flash can land on the opposite stride.
@@ -4476,34 +4506,31 @@ class Walker {
       // Centre the pelvis rather than the asymmetric image rectangle.
       // The body settles at each footfall and rises about 1.6 cm mid-step.
       mesh.position.x+=((l+r)/2-anchor)*height/(b-T)*(id===2&&fr===6?-1:1);
-      if(!wave){
-        const phase=clock/plan.duration;
-        mesh.position.y+=.016*Math.cos(Math.PI*phase*plan.beats.length)**2*
+      if(!wave&&!waiting){
+        const phase=clock/stride.duration;
+        mesh.position.y+=.016*Math.cos(Math.PI*phase*stride.beats.length)**2*
           THREE.MathUtils.smoothstep(Math.min(phase,1-phase),0,.13);
       }
     }
     u.form.value=this.images[faceNames[form]];
     u.faceWidth.value=.15*height/Math.abs(mesh.scale.x);
     u.face.value.fromArray(faceUV[form]);
-    let hint=0;
-    if(atHead){
-      // A late stop may put the face behind the right pillar or beyond the
-      // door. Check the projected head, not the centre of the sprite.
+    const hint=reveal?facePulse(waiting?approach-plan.duration:elapsed):0;
+    if(hint>.55&&!state.rosterOpen&&!document.hidden&&state.mode!=='paused'){
+      // Record the cue only on the real rider, inside a clear opening.
       const pt=this.screenFace.set(u.center.value.x-.5,u.center.value.y-.5,0)
         .multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position).project(view);
       const fx=(pt.x+1)*836,fy=(1-pt.y)*470.5;
-      const radius=Math.min(88,cv.f*height*.076/Math.max(.3,a));
-      this.needsMirror=!(pt.z>=-1&&pt.z<=1&&fx>145+radius&&fx<1286-radius&&
-        fy>84+radius&&fy<523-radius&&(Math.abs(fx-mirrorX)>136+radius||fy>155+radius));
-      if(reveal){
-        hint=facePulse(elapsed);
-        if(!this.needsMirror&&hint>.55&&state.mode==='queue'&&!state.rosterOpen&&!document.hidden)
-          this.flashTarget=person;
-      }
+      const visible=waiting ? fx>cv.farPixel+32&&fx<1672-32&&doorFraction(state)>.95
+        : fx>windscreen.left+32&&fx<windscreen.right-32;
+      if(visible&&fy>84&&fy<523&&pt.z>=-1&&pt.z<=1)this.flashTarget=person;
     }
     u.show.value=hint;u.supernatural.value=isGhost?hint:0;
     u.lit.value=rear?.43:Math.max(.022,.93*(1-THREE.MathUtils.smoothstep(a,12,36+state.high*9)));
-    if(picking)u.lit.value*=1-.30*walk;
+    if(picking){
+      u.lit.value*=1-(plan.doorPause ? .15 : .30)*walk;
+      if(waiting)u.lit.value-=.26*THREE.MathUtils.smoothstep(turnAtDoor,-.24,0);
+    }
     // Sprites composite over the fog pass. Fade their contrast into the
     // bank on approach, leaving the full queue clear at boarding range.
     u.fog.value=THREE.MathUtils.smoothstep(a,9,rear?50:32);
@@ -4549,9 +4576,7 @@ function rearHousing(){
 }
 const glassFS=`
 varying vec2 v;
-uniform sampler2D rear,cabin,noiseMap,hardware,curbRider,curbForm;
-uniform vec4 curbView,curbFace;
-${maskFS}
+uniform sampler2D rear,cabin,noiseMap,hardware;
 uniform float time,speed,aspect,scaleY,street,doorLamp,radioHeld;
 ${wardFS}
 vec3 reflection(vec2 p){
@@ -4607,15 +4632,6 @@ void main(){
     float cx=v.x<.5?.275:.725;
     vec2 delta=local*vec2(.046,-.395);
     cab.rgb=mix(reflection(vec2(cx,.48)+delta)*1.36,cab.rgb,.17+.7*smoothstep(5.,8.,rim));
-    if(px.x>836.&&curbView.w>0.){
-      vec2 d=(px-middle+vec2(0.,38.))/304.;
-      vec2 uv=curbView.xy-vec2(d.x/.65,d.y);
-      vec4 passenger=texture2D(curbRider,uv,-.64);
-      vec4 face=apparitionFace(curbForm,curbFace,vec2(-d.x,.012-d.y)/vec2(.150,.202));
-      float reveal=face.a*curbView.z;
-      vec3 body=mix(passenger.rgb,face.rgb,reveal)*vec3(.84,.86,.84);
-      cab.rgb=mix(cab.rgb,body,max(passenger.a,reveal)*(1.-smoothstep(4.,7.,rim)));
-    }
     cab.a=1.;
   }
   if(cab.a<.995){
@@ -4743,8 +4759,6 @@ class NightRoad {
         gl_FragColor=vec4(c,1.);
       }`,-100,false);
     this.glass=this.flat(this.glassScene,{hardware:{value:rearHousing()},cabin:{value:images.windshield},rear:{value:this.rear.texture},
-      curbRider:{value:images['cast0-0']},curbForm:{value:images.maw0},
-      curbView:{value:new THREE.Vector4()},curbFace:{value:new THREE.Vector4()},
       radioHeld:{value:0},doorLamp:this.u.doorLamp,street:{value:0},speed:{value:0},time:this.u.time,scaleY:{value:1},
       aspect:{value:1.77},noiseMap:this.u.noiseMap,
       portraits:{value:seatPortraits(images)},spirit:{value:images.aisle0},seats:{value:images.busCabin},
@@ -4864,19 +4878,9 @@ class NightRoad {
     this.glass.u.speed.value=speed;
     this.entrance.renderDoors(r,state);
     const glass=this.glass.u;
-    const reflected=person&&this.walker.needsMirror;
-    glass.curbView.value.w=0;
-    if(reflected){
-      glass.curbView.value.set(...faceCenter[person.id],this.walker.u.show.value,1);
-      glass.curbRider.value=this.img['cast'+person.id+'-0'];
-      glass.curbForm.value=this.walker.u.form.value;
-      glass.curbFace.value.copy(this.walker.u.face.value);
-    }
     focusMirror(glass,this.img,state);
     this.glass.u.radioHeld.value=state.motion?.action==='radio'&&state.time-state.motion.at<.83?1:0;
     r.render(this.glassScene,eye);
-    if(reflected&&glass.curbView.value.z>.55&&state.mode==='queue'&&!state.rosterOpen&&!document.hidden)
-      person.revealed=true;
     this.panel.draw(r,state);
     this.entrance.render(r,state);
     this.amulet.draw(r,state);
@@ -5538,7 +5542,7 @@ function finishStop(){
   if(p.previous&&!p.previous.fled&&p.heldAt!=null){
     // Preserve the approach point in world space when the bus pulls away.
     const f=walkFraction(p.heldAt,p.walkIn);
-    const step=entryPosition(p.previous.id,doorwayClock(p,p.heldAt));
+    const step=entryPosition(p.previous.id,doorwayClock(p,p.heldAt),p.walkIn);
     const yaw=Math.atan((busPath(p.s+6)-busPath(p.s-1))/7);
     const doorS=p.s+step.depth*Math.cos(yaw)-step.side*Math.sin(yaw);
     const doorX=busPath(p.s)+step.side*Math.cos(yaw)+step.depth*Math.sin(yaw);
@@ -5707,7 +5711,8 @@ function stepQueue(dt){
     return;
   }
   // Everybody at the front gets the same time, including after a reopen.
-  const lead=state.night.clue==='flash'?1.83:boardingLead;
+  // Near the bus, the same observation time runs at the door instead.
+  const lead=state.walkIn.doorPause ? .58 : inspectionTime(state);
   if(state.elapsed>=lead&&entryOpenness(state)>=1){
     beginQueueFlow(state);
     change('pickup');
