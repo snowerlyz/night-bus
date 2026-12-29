@@ -1153,6 +1153,11 @@ class DriveAudio {
           sound('sine',f,f*.62,.08,.035*i,.54,.002,.7-i*.16);
         for(let i=0;i<4;i++)sound('noise',3120-i*503,237,.2,.18*i,.31,.01,.7-i*.23,2);
         break;
+      case 'dropWind':
+        // The shattered screen admits a rising rush of air over the lip.
+        sound('noise',180,960,.22,0,.79,.34,.38,.74);
+        sound('noise',520,132,.16,.38,.7,.19,-.43);
+        break;
       case 'rollThump': {
         // The roof crumples on odd landings, the suspension punches
         // back on even ones. Drag the roof to a stop on the last hit.
@@ -1161,9 +1166,15 @@ class DriveAudio {
         sound('noise',roof?740:390,94,.38*level,0,.26,.003,pan);
         sound('noise',roof?3760:1840,480,.19*level,.025,.18,.004,-pan);
         if(roof)sound('sine',561-beat*12,191,.058*level,.05,.22,.006,.17);
+        // Loose stones scatter to alternating sides after each hit.
+        for(let j=0;j<5;j++){
+          const hz=810+((j*1283+beat*619)%2900);
+          sound('noise',hz,hz*.28,.119*level,.064+j*.062,.096,.003,pan*(2-j),2);
+        }
         if(beat===rollover.landings.length-1){
           sound('noise',1360,155,.23,.04,.67,.025,-.32,1.6);
-          sound('sawtooth',241,57,.067,.04,.58,.018,.28);
+          sound('sawtooth',201,51,.041,.04,.48,.018,.28);
+          sound('noise',420,86,.24,.02,.64,.03,-.11);
         }
         break;
       }
@@ -1931,8 +1942,14 @@ uniform vec2 railHit;
 void main(){
   vec3 pt=position;
   st=uv;station=-position.z;tint=paint;kind=tag;
-  if(tag>=40.){
-    kind=tag-40.;
+  // Outside the barrier the bank replaces the flat roadside and its
+  // scenery during a rollover. Cull whole faces, including tree cards.
+  if(kind>=100.){
+    if(railHit.x>0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+    kind-=100.;
+  }
+  if(kind>=40.){
+    kind-=40.;
     // The galvanised rail folds around a snapped splice. Each separate
     // post pivots at the ground, keeping its foot fixed to the shoulder.
     float dz=station-railHit.x;
@@ -1941,6 +1958,9 @@ void main(){
     float kink=1.-smoothstep(.06,1.22,abs(dz));
     pt.x+=arm*fold*(1.43+.62*kink);
     pt.y+=fold*arm*(.31*sign(dz)-.33+.41*kink);
+    float tear=(1.-smoothstep(1.2,3.8,abs(dz)))*smoothstep(.45,1.,railHit.y);
+    pt.y-=tear*arm*1.42;
+    pt.z-=tear*sign(dz)*.79;
     pt.z-=fold*arm*sign(dz)*(.09+.17*kink);
   }
   world=vec3(pt.xy,-pt.z);
@@ -1997,11 +2017,13 @@ vec3 veil(vec3 c,float z,float y) {
 }
 `;
 const asphaltFS=roadLight+`
+uniform vec2 railHit;
 uniform vec3 feet[5];
 ${wetGLSL}
 ${roadPaintGLSL}
 uniform sampler2D plate;
 void main(){
+  if(railHit.x>0.&&st.x>4.16)discard;
   float z=pos.z,x=abs(st.x);
   vec4 a=texture2D(noiseMap,st*.145);
   vec4 b=texture2D(noiseMap,st*vec2(.083,.053));
@@ -2113,6 +2135,7 @@ void main(){
 }`;
 const scenicFS=roadLight+`
 uniform sampler2D treeMap,wayside;
+uniform vec2 railHit;
 uniform float doorLamp;
 uniform sampler2D plate;
 ${cityGLSL}
@@ -2176,7 +2199,13 @@ void main(){
   vec3 col=base*(ambient+vec3(1.,.926,.735)*light*(.43+.35*dirt));
   col+=base*vec3(.58,.39,.20)*spill;
   col+=base*returnLight*beam*(.055+.945*fall(pos.x/(.275*z+1.2)))*fall(z/36.);
-  gl_FragColor=vec4(veil(col,z,y),1.);
+  vec3 finish=veil(col,z,y);
+  if(railHit.x>0.&&cameraPosition.y<-.2){
+    float above=smoothstep(.2,6.,-cameraPosition.y);
+    if(kind>.5&&kind<1.5)finish+=above*base*.96;
+    if(kind>4.5&&kind<5.5)finish+=above*base*.24;
+  }
+  gl_FragColor=vec4(finish,1.);
 }`;
 // One atlas for the bus roundel, nameplates, timetable and worn road stencil.
 function trafficDecal(destination=activeNight.destination){
@@ -2306,6 +2335,7 @@ class RoadBatch {
   mark(){ this.sections.push(this.ix.length); }
   face(a,b,c,d,color,kind=0,u0=0,u1=1,v0=0,v1=1){
     const k=this.id.length;
+    if(!this.road&&a[0]+b[0]+c[0]+d[0]>4*4.17)kind+=100;
     for(const v of [a,b,c,d]){
       this.p.push(v[0]+routeX(v[2]),v[1],-v[2]);
       this.c.push(...color);this.id.push(kind);
@@ -2629,6 +2659,9 @@ function buildRoute(scene,uniforms,night){
           set.block(xx,0,z,.115,.94,.103,fence?iron:rail,fogRail?40:0);
           set.block(xx,.68,z,.146,.24,.115,iron,fogRail?40:0);
           set.card(xx,.763,z-.062,.087,.076,side>0?red:yellow,fogRail?41:1);
+          // Back faces of the red reflectors along the crest of the bank.
+          if(fogRail)glow.face([xx+.17,.4,z-.42],[xx+.17,.4,z+.42],
+            [xx+.17,1.24,z+.42],[xx+.17,1.24,z-.42],red,32);
         }
       }
     }
@@ -2659,8 +2692,15 @@ function buildRoute(scene,uniforms,night){
       varying float kind,station;
       varying vec2 st;
       uniform float time,whiteout,longBeam;
+      uniform vec2 railHit;
       void main(){
         vec2 p=st-.5;
+        if(kind>31.5){
+          if(railHit.x<=0.||cameraPosition.y>=-.5)discard;
+          float glow=.32*exp(-length(p)*8.)+1.07*(1.-smoothstep(.08,.205,length(p)));
+          float intact=smoothstep(1.,3.6,abs(railHit.x-station));
+          gl_FragColor=vec4(tint,glow*intact*smoothstep(.5,7.,-cameraPosition.y));return;
+        }
         if(kind>30.5){
           float t=time*2.65+station*2.67;
           p-=vec2(.09*sin(t*.55),.083*sin(t*.8+.62));
@@ -2681,6 +2721,227 @@ function buildRoute(scene,uniforms,night){
   });
   glow.mesh.material.forceSinglePass=true;
   return [road,set,glow,glazing];
+}
+
+// Only visible after losing the road in a whiteout. Both the driver and
+// the mesh use metres from the centre line and from the point of impact.
+const ravineLip=4.16;
+function bankHeight(x,z){
+  const d=Math.max(0,x-ravineLip);
+  const sm=THREE.MathUtils.smoothstep;
+  // A steep cut, a rough scree slope, then a shallow gully at the bottom.
+  const slope=Math.min(d,20);
+  const toe=clamp((d-20)/8,0,1);
+  return -.69*(slope+8*toe*(1-.5*toe))+
+    sm(d,0,4)*(.13*Math.sin(x*1.6+z*.31)+.24*Math.cos(x*.59-z*.64)
+    +.32*Math.sin(.19*z+.28*x)+.06*Math.cos(5.1*x+2.42*z))
+    +sm(d,34,51)*(4+1.6*Math.sin(z*.18));
+}
+
+const bankVS=`
+varying vec3 world,eye,up;
+varying vec2 tex;
+varying float shade;
+void main(){
+  vec4 pt=vec4(position,1.);
+  tex=uv;shade=1.;
+  #ifdef USE_INSTANCING
+    pt=instanceMatrix*pt;
+    shade=.72+.46*fract(instanceMatrix[3].x*19.81);
+    up=normalize(mat3(instanceMatrix)*normal);
+  #else
+    up=normal;
+  #endif
+  vec4 q=modelViewMatrix*pt;
+  eye=vec3(q.xy,-q.z);
+  world=pt.xyz;
+  gl_Position=projectionMatrix*q;
+}`;
+
+const bankFS=`
+varying vec3 eye,up;
+varying vec2 tex;
+varying float shade;
+uniform sampler2D treeMap,noiseMap;
+uniform float beam;
+`+surfaceGLSL+`
+void main(){
+  float z=max(.1,eye.z);
+  float dist=length(eye);
+  vec3 col;
+  vec2 p=vec2(world.x-.34*world.y,world.z+.17*world.x);
+  #ifdef GROVE
+    vec4 tree=texture2D(treeMap,tex);
+    if(tree.a<.44)discard;
+    col=(tree.rgb*.96+.027)*vec3(.78,.69,.73)*shade;
+  #else
+    vec3 grain=texture2D(noiseMap,p*.071).rgb;
+    vec3 stone=concrete(p*.46+grain.gb*.075);
+    vec3 fine=texture2D(noiseMap,p*.65).rgb;
+    float detail=dot(stone,vec3(.57,.66,.51))+.34*grain.b+.47*fine.r;
+    #ifdef ROCKS
+      float diffuse=.46+.52*max(0.,dot(normalize(up),vec3(.43,.76,.48)));
+      col=vec3(.44,.43,.39)*detail*shade*diffuse;
+    #else
+      float veins=smoothstep(.26,.76,grain.g*.65+grain.b*.35);
+      float moss=smoothstep(.41,.73,grain.g*.8+fine.g*.2);
+      vec3 clay=mix(vec3(.28,.19,.13),vec3(.48,.425,.36),veins);
+      float grit=smoothstep(.54,.73,fine.b*.39+grain.b*.45+grain.r*.16);
+      col=mix(clay,vec3(.136,.184,.099),moss)*detail;
+      col+=grit*vec3(.186,.169,.13);
+      vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+      col*=.64+.37*abs(dot(normal,vec3(.76,.54,.35)));
+    #endif
+  #endif
+  // The remaining lamp sweeps with the cab. Keep the verge legible
+  // outside the spot and let mist swallow the far wall of the gully.
+  vec2 axis=(eye.xy-vec2(-.62,-.85-.14*z))/(vec2(.36,.245)*z+1.2);
+  float cone=exp(-dot(axis,axis)*1.45);
+  float dust=.6+.4*texture2D(noiseMap,p*.026).g;
+  float reach=1.-smoothstep(5.,25.,dist);
+  vec3 lamp=vec3(.93,.92,.823)*(.11+.98*cone)*beam*reach;
+  vec3 light=col*(lamp+vec3(.102,.143,.172));
+  light+=vec3(.078,.087,.092)*cone*beam*dust*smoothstep(1.,11.,dist);
+  vec3 fog=vec3(.046,.073,.097)*dust;
+  // Cool spill from the ridge traces stones against the darker trees.
+  float rim=smoothstep(-16.,-3.,world.y)*smoothstep(0.,9.,-cameraPosition.y);
+  fog+=vec3(.076,.083,.089)*rim*min(1.,dot(col,vec3(.84)));
+  gl_FragColor=vec4(mix(light,fog,smoothstep(7.,43.,dist)),1.);
+}`;
+
+class Ravine {
+  constructor(scene,u){
+    const group=this.group=new THREE.Group();
+    group.visible=false; scene.add(group);
+    const material=defines=>new THREE.ShaderMaterial({uniforms:u,defines,
+      vertexShader:bankVS,fragmentShader:bankFS,side:THREE.DoubleSide});
+    const cols=90,rows=149,xyz=[],indices=[];
+    for(let j=0;j<rows;j++){
+      const z=j-42;
+      for(let i=0;i<cols;i++){
+        const x=ravineLip-.03+.52*i+Math.max(0,i-65)*1.49;
+        xyz.push(x,bankHeight(x,z)-.013,-z);
+        if(i&&j){
+          const a=j*cols+i;
+          indices.push(a-cols-1,a-cols,a,a-cols-1,a,a-1);
+        }
+      }
+    }
+    const geo=this.geo=new THREE.BufferGeometry();
+    geo.setIndex(indices);
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    this.base=new Float32Array(xyz);
+    const hill=new THREE.Mesh(geo,material({}));
+    hill.frustumCulled=false;
+    group.add(hill);
+    this.layers=[];
+    const scatter=(geometry,mat,count)=>{
+      const mesh=new THREE.InstancedMesh(geometry,mat,count);
+      mesh.frustumCulled=false;
+      group.add(mesh);
+      this.layers.push(mesh);
+    };
+    const stone=new THREE.IcosahedronGeometry(1,0);
+    scatter(stone,material({ROCKS:1}),860);
+    const plant=new THREE.PlaneGeometry(1,1);
+    plant.translate(0,.5,0);
+    const uv=plant.attributes.uv;
+    for(let k=0;k<uv.count;k++)uv.setX(k,.286+.367*uv.getX(k));
+    scatter(plant,material({GROVE:1}),720);
+    this.stamp=new THREE.Object3D();
+  }
+  show(start,seed){
+    this.group.visible=start!=null;
+    if(start==null||(this.origin===start&&this.seed===seed))return;
+    this.origin=start;this.seed=seed;
+    // Fit the reusable strip to this bend just once, under opaque fog.
+    const pos=this.geo.attributes.position;
+    for(let i=0;i<this.base.length;i+=3){
+      const z=start-this.base[i+2];
+      pos.array[i]=this.base[i]+routeX(z);
+      pos.array[i+2]=-z;
+    }
+    pos.needsUpdate=true;
+    const rand=randomStream(nightSeed(seed,572)),obj=this.stamp;
+    for(let layer=0;layer<this.layers.length;layer++){
+      const mesh=this.layers[layer];
+      for(let i=0;i<mesh.count;i++){
+        const tree=layer&&i%4===0;
+        const x=tree?38+rand()*21:4.35+rand()*37;
+        const z=rand()*89-14;
+        const h=tree?5+rand()*12:layer?.32+rand()*1.45:.06+.53*rand()**3;
+        const y=bankHeight(x,z);
+        obj.position.set(routeX(start+z)+x,y-(layer?h*.36:0),-start-z);
+        obj.rotation.set(layer?0:rand(),rand()*Math.PI,layer?.19*(rand()-.5):-.51);
+        obj.scale.set(layer?h*.92:h,h*(layer?1:.68),layer?1:h*(.6+rand()));
+        obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+}
+
+// One fixed pool. Each ground strike launches a fan from the front
+// corner. Debris stays in world space as the cab rotates past it.
+class RockSpray {
+  constructor(scene,noiseMap){
+    const rand=randomStream(73491),points=new Float32Array(144*3);
+    for(let i=0;i<points.length;i++)points[i]=rand();
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(points,3));
+    const u=this.u={noiseMap,origin:{value:new THREE.Vector3()},time:{value:0},
+      drift:{value:new THREE.Vector2()},pixels:{value:0},hit:{value:0}};
+    const mat=new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
+      vertexShader:`
+        uniform vec3 origin;
+        uniform vec2 drift;
+        uniform float pixels,time,hit;
+        varying vec3 seed;
+        varying float age;
+        void main(){
+          seed=fract(position+vec3(.31,.18,.51)*hit);
+          float d=step(.82,seed.z);
+          float t=max(0.,time-.064*seed.y);
+          vec3 p=origin;
+          p.xz+=vec2(seed.x-.5,seed.z-.5)*(1.9+8.*t)+drift*t;
+          p.y+=t*(2.2+seed.y*4.7-4.91*t);
+          vec4 view=modelViewMatrix*vec4(p,1.);
+          age=t;
+          gl_PointSize=clamp(pixels*(.007+.025*seed.z+d*(.8+1.9*t))/max(.5,-view.z),1.,126.);
+          gl_Position=projectionMatrix*view;
+        }`,
+      fragmentShader:`
+        uniform sampler2D noiseMap;
+        varying vec3 seed;
+        varying float age;
+        void main(){
+          vec2 uv=gl_PointCoord-.5;
+          float fade=smoothstep(.0,.06,age)*(1.-smoothstep(.19,.49,age));
+          vec3 clay=mix(vec3(.11,.079,.054),vec3(.62,.51,.37),seed.y);
+          if(seed.z>.82){
+            float dust=texture2D(noiseMap,seed.xy+uv*.14+age*.035).b;
+            gl_FragColor=vec4(vec3(.49,.401,.307),fade*.19*dust*(1.-smoothstep(.1,.5,length(uv))));
+          }else{
+            float edge=abs(uv.x+uv.y*.41)+abs(uv.y);
+            gl_FragColor=vec4(clay,fade*.9*(1.-smoothstep(.25,.52,edge)));
+          }
+        }`});
+    this.mesh=new THREE.Points(geometry,mat);
+    this.mesh.frustumCulled=false;this.mesh.visible=false;
+    this.mesh.renderOrder=3;scene.add(this.mesh);
+  }
+  show(pose,eye,state,pixels){
+    const u=this.u;
+    this.mesh.visible=!!pose&&pose.hit>0&&pose.age<.56;
+    if(!this.mesh.visible){u.hit.value=0;return}
+    u.time.value=pose.age;u.pixels.value=pixels;
+    if(u.hit.value===pose.hit)return;
+    const yaw=eye.rotation.y,x=eye.position.x-3.3*Math.sin(yaw),s=state.s+3.3*Math.cos(yaw);
+    const y=bankHeight(x-routeX(s),s-state.railStart);
+    u.origin.value.set(x,y+.13,-s);
+    u.drift.value.set(2.6*(1-pose.hit/8),-state.speed*.13);
+    u.hit.value=pose.hit;
+  }
 }
 
 // Inspection covers and grates are inset into the pavement, clear of the
@@ -3753,8 +4014,8 @@ function roadEncounter(dt){
 }
 // Each mark is a half-turn, alternating roof and wheels. Keep the
 // trajectory, suspension, camera and sounds on the same simulation clock.
-const rollover={launch:.52,landings:[1.10,1.64,2.21,2.83,3.54,4.34,5.29],stop:5.90,end:6.72};
-function rollMotion(t){
+const rollover={launch:.52,landings:[1.32,1.99,2.62,3.24,3.88,4.60,5.49],stop:5.90,end:6.72};
+function rollMotion(t,travel=0){
   const {launch,landings}=rollover;
   const sm=(a,b)=>THREE.MathUtils.smoothstep(t,a,b);
   let i=0;
@@ -3766,15 +4027,22 @@ function rollMotion(t){
   // with every landing. Once inverted the roof rocks back onto the road.
   const kick=i?Math.sin(24*age)*Math.exp(-7*age):0;
   const phase=i+q+(i===0?-.6*q*(1-q):.034*Math.sin(2*Math.PI*q));
-  const roll=-Math.PI*phase-.14*sm(.29,launch)*(1-sm(launch,.93))-.18*kick;
-  const air=4*q*(1-q)*(.90-.118*i);
-  const across=sm(.46,rollover.stop);
-  const side=.20*sm(.3,.6)-3.88*across+.24*Math.sin(roll);
-  const yaw=.52-.77*sm(.41,1.43)+.32*sm(1.45,4.17)-.16*sm(4.3,5.55);
-  const pitch=.27*sm(0,.42)-.31*sm(.47,1.09)+.09*sm(3.64,5.25)
-    +.084*Math.sin(roll)+.095*kick;
-  const lift=air+.3*(Math.cos(roll)-1)-.16*kick;
-  return {roll,side,yaw,pitch,lift};
+  const roll=-Math.PI*phase-.12*sm(.29,launch)*(1-sm(launch,.93))-.18*kick;
+  // The right wheels leave the verge around .70 s. Carry the cab
+  // across the contour, then skid to a stop on the flat gully floor.
+  const u=clamp((t-.53)/(rollover.stop-.53),0,1);
+  const side=.55*sm(.3,.53)+31.03*u*(1.39-.39*u**2.56)-.22*Math.sin(roll);
+  const floor=bankHeight(1.43+.83+side,travel);
+  const air=i===0?0:4*q*(1-q)*(.98-.12*i);
+  // Free fall until first contact, smaller arcs between later impacts.
+  const falling=-4.905*Math.max(0,t-launch)**2;
+  const drop=i===0?Math.max(floor,falling)+(floor-Math.max(floor,falling))*sm(.94,1.32):floor;
+  const yaw=.52+.31*sm(.44,1.3)-.65*sm(1.33,2.42)
+    +.61*sm(2.57,3.9)-2.38*sm(3.97,5.62);
+  const pitch=.27*sm(0,.42)+.35*sm(.48,1.17)-.33*sm(1.35,2.26)
+    +.25*sm(2.48,3.7)-.92*sm(3.92,5.61)+.077*Math.sin(roll)+.10*kick;
+  const lift=drop+air+.30*(Math.cos(roll)-1)-.16*kick;
+  return {roll,side,yaw,pitch,lift,age,hit:i};
 }
 // Pick the initial speed once so even a late crash stops short of the platform.
 // A falloff of 1-u^1.55 travels 1.55/2.55 of the constant-speed distance.
@@ -3793,6 +4061,7 @@ function railImpactStep(dt){
   if(cross(T.impact)){audio.cue('railBuckles');audio.cue('impact');p.amulet.strike()}
   if(cross(.49)){audio.cue('driver');p.yelled=true}
   if(cross(T.break))audio.cue('shatter');
+  if(cross(.64))audio.cue('dropWind');
   const pulse=(at,rate)=>t<at?0:Math.exp(-rate*(t-at))*Math.sin(67*(t-at));
   let shake=pulse(T.impact,5)+.6*pulse(T.break,6);
   for(const [i,at] of rollover.landings.entries()){
@@ -5195,6 +5464,8 @@ class NightRoad {
       whiteout:{value:0},nightDensity:{value:activeNight.density},doorLamp:{value:0},feet:{value:Array.from({length:5},()=>new THREE.Vector3())},beam:{value:1},time:{value:0},longBeam:{value:0}};
     this.batches=buildRoute(this.scene,this.u,activeNight);
     this.mist=new HeadlightMist(this.scene,this.u);
+    this.ravine=new Ravine(this.scene,this.u);
+    this.gravel=new RockSpray(this.scene,this.u.noiseMap);
     // The last metre of mist lies in front of the road but behind the
     // glass, raindrops, mirror and driver. Cover even the near road paint.
     this.nearFog=new THREE.Scene();
@@ -5287,13 +5558,15 @@ class NightRoad {
     const menu=state.menu, speed=state.speed;
     const drift=state.railDrift||0;
     const crash=state.railCrash?(state.mode==='crashed'?rollover.end:state.elapsed):0;
-    const pose=state.railCrash?rollMotion(crash):null;
+    const pose=state.railCrash&&Number.isFinite(state.railStart)?rollMotion(crash,s-state.railStart):null;
+    this.ravine.show(pose?state.railStart:null,state.night?.seed);
     const roll=pose?.roll||0;
     // The crumpled barrier stays at the strike point as the bus rolls away.
     const strike=pose?state.railStart+1.15+ambushTime.impact*state.railVelocity:0;
     this.u.railHit.value.set(strike,THREE.MathUtils.smoothstep(crash,.29,.66));
     const x=busPath(s)+(state.threat?.offset||0)+.83*drift+(pose?.side||0);
-    const heading=-Math.atan((busPath(s+6)-busPath(s-1))/7)+(state.threat?.yaw||0)-drift*(pose?.yaw??.16);
+    let heading=-Math.atan((busPath(s+6)-busPath(s-1))/7)+(state.threat?.yaw||0)-drift*(pose?.yaw??.16);
+    if(pose)heading+=(1.62-heading)*THREE.MathUtils.smoothstep(crash,4.77,5.62);
     const lean=(state.braking?.008:0)+(pose?.pitch||0);
     const bob=Math.sin(t*2.7)*.003+Math.sin(s*2.49)*speed*.00016;
     eye.position.set(x,cv.eye+cv.deck+bob+(pose?.lift||0),-s);
@@ -5313,7 +5586,7 @@ class NightRoad {
     this.glass.u.street.value=state.street;
     this.sky.u.city.value=THREE.MathUtils.smoothstep(s-33,1536,1584);
     r.info.reset();
-    this.mist.mesh.visible=this.drifters.mesh.visible=false;
+    this.gravel.mesh.visible=this.mist.mesh.visible=this.drifters.mesh.visible=false;
     r.setRenderTarget(this.rear);r.clear();
     this.u.doorLamp.value=0;
     // The front high beam must never carry over into the next rear pass.
@@ -5336,7 +5609,7 @@ class NightRoad {
     this.u.beam.value=(1.06+long*.17)*(1+.009*Math.sin(t*23.7));
     this.sky.u.city.value=THREE.MathUtils.smoothstep(s,1506,1570);
     this.sky.u.yaw.value=-heading;
-    if(s>1460){
+    if(s>1460&&!pose){
       const wet=this.wetEye;
       wet.position.set(x,-eye.position.y,-s);
       wet.rotation.set(0,eye.rotation.y,0,'YXZ');
@@ -5362,8 +5635,11 @@ class NightRoad {
       const spectre=c.clue==='noShadow';
       this.u.feet.value[i].set(at.x,-at.z,spectre?0:actor.u.alpha.value);
     }
-    this.mist.show(s);
-    this.drifters.show(state,eye);
+    this.gravel.show(pose,eye,state,r.domElement.height);
+    if(!pose){
+      this.mist.show(s);
+      this.drifters.show(state,eye);
+    }
     r.render(this.scene,eye);
     if(this.u.whiteout.value>0)r.render(this.nearFog,eye);
     this.roadThreat.drawFigure(r,state,eye,false);
@@ -6439,7 +6715,7 @@ function sheet(mode) {
     const fogCrash=crashed&&p.railCrash;
     paper.classList.toggle('rail',fogCrash);
     $('clueLabel').textContent=fogCrash?'濃霧':mode==='won'?'下夜':'辨認';
-    $('clueText').textContent=fogCrash?'沒開遠燈，車撞上護欄':{
+    $('clueText').textContent=fogCrash?'沒開遠燈，撞破了護欄':{
       repeat:'同一張臉，只擋第二次',
       flash:'只擋在隊首變臉的人',
       noShadow:'只擋腳下沒有影子的人'
@@ -6455,7 +6731,7 @@ function sheet(mode) {
   const number=help?nextNight.level:p.level;
   $('eyebrow').textContent='第'+number+'夜';
   $('eyebrow').style.fontSize=number<100?'':number<10000?'1.12cqw':'.94cqw';
-  $('heading').textContent=help?'夜班須知':pause?'暫停駕駛':crashed?(p.railCrash?'撞上護欄':'破窗遇襲'):slain?(p.passengers?'全車乘客遇害':'司機遇害'):'抵達'+p.night.destination.name;
+  $('heading').textContent=help?'夜班須知':pause?'暫停駕駛':crashed?(p.railCrash?'翻落山坡':'破窗遇襲'):slain?(p.passengers?'全車乘客遇害':'司機遇害'):'抵達'+p.night.destination.name;
   const restart=help?'返回':pause?'繼續行駛':mode==='won'?'下一夜':'重試這一夜';
   $('next').setAttribute('aria-label','按引擎鈕'+restart);
   $('engineHint').querySelector('b').textContent=help?'返回':pause?'續駛':mode==='won'?'發車':'重試';
