@@ -338,6 +338,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #stage #wardLeft{position:absolute;bottom:2%;left:50%;transform:translateX(-50%) rotate(-4deg);color:#e4c696;background:#150e07e0;font:700 1.56cqw var(--serif);padding:.025em .5em;white-space:nowrap;text-shadow:none}
 #stage.danger #wardLeft{color:#ff997b}
 #routeDisplay{position:absolute;left:6cqw;top:-1.8cqw;width:27.8cqw;aspect-ratio:3;pointer-events:none}
+#routeDisplay,#stage #pauseBtn::after{opacity:var(--cab-light,1)}
 #routeHousing{display:block;width:100%;filter:brightness(.87)}
 .ruleWindow{position:absolute;left:3.5%;width:93%;top:41%;height:26.8%;overflow:hidden;display:flex;align-items:center;
   font:700 1.84cqw/1.25 "Microsoft JhengHei","PingFang TC",sans-serif;letter-spacing:.07em;
@@ -376,7 +377,7 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 }
 #stage.key-on :is(#next,#start)::after{animation:keyGlow 1.55s ease-in-out infinite;box-shadow:0 0 .5cqw #fb3017bb,0 0 2cqw #d71a06;background:radial-gradient(ellipse at 42% 30%,#ffce93cf,#ec3117ac 56%,#9e000443 78%)}
 #stage.pull-in #brake::after{left:12%;top:7%;width:13%;background:#e83517ba;box-shadow:0 0 1cqw #ff4317,0 0 2.1cqw #fa3118;animation:keyGlow .88s infinite}
-#stage #highBeam[aria-pressed=true]::after{opacity:var(--relay,1);left:36%;top:79%;width:9%;background:#94edff;box-shadow:0 0 .6cqw .15cqw #28afff}
+#stage #highBeam[aria-pressed=true]::after{opacity:calc(var(--relay,1) * var(--cab-light,1));left:36%;top:79%;width:9%;background:#94edff;box-shadow:0 0 .6cqw .15cqw #28afff}
 #stage.close-now #shift::after{width:11%;top:8%;left:49%;background:#ffd7887a;box-shadow:0 0 1cqw #e3ac5f77}
 @keyframes keyGlow{0%,100%{opacity:.42}50%{opacity:1;filter:brightness(1.38)}}
 #stage.wheel-live #evade{background:radial-gradient(ellipse closest-side,#d8280c00 66%,#f1200b44 95%,transparent);border-radius:50%}
@@ -1024,6 +1025,16 @@ class DriveAudio {
         sound('noise',1400,2000,.12,0,.44,.03,.34);
         sound('noise',900,650,.1,.47,.13);
         sound('triangle',339,193,.08,.51,.048);break;
+      case 'lightsOut':
+        sound('noise',1700,300,.105,0,.075,.004,.26);
+        sound('triangle',119,53,.047,.01,.34,.015,-.11);
+        sound('noise',4200,790,.047,.17,.25,.02,.36,1.3);
+        break;
+      case 'lightsOn':
+        sound('noise',2150,550,.091,0,.096,.003,-.2);
+        sound('noise',1250,540,.047,.035,.48,.045,.18,2.5);
+        sound('triangle',86,120,.029,.06,.64,.08,.15);
+        break;
       case 'click':
         sound('noise', 2300, 900, .18, 0, .075);
         sound('triangle', 302, 141, .078, .008, .055);
@@ -1911,7 +1922,7 @@ class MistDrifters{
     const rand=randomStream(nightSeed(night.seed,14)),spots=[];
     for(let i=1;i<night.stops.length;i++){
       const start=night.stops[i-1].s;
-      const clear=night.roadGaps.includes(i)||night.doorGap===i?122:61;
+      const clear=night.roadGaps.includes(i)||night.lightGap===i?122:61;
       for(let s=start+clear+rand()*12;s<night.stops[i].s-42;s+=58)spots.push(s);
     }
     this.patches=[];
@@ -1927,7 +1938,7 @@ class MistDrifters{
     const m=this.mesh;
     m.visible=false;
     if(p.level<3||p.mode!=='play'||p.menu||p.extra||p.threat||p.wardVision||
-        p.remnant||p.doorScare||p.pullingIn||p.berth||p.speed<3)return;
+        p.remnant||p.outage||p.pullingIn||p.berth||p.speed<3)return;
     const limit=Math.min(5,1+Math.floor((p.level-3)/2));
     const patch=this.patches.find((v,i)=>i<limit&&v.s-p.s>9&&v.s-p.s<39);
     if(!patch)return;
@@ -3122,7 +3133,7 @@ class AmuletMotion {
 // Mirror hardware and texture coordinates use native 1672 x 941 units.
 // A small perspective camera allows the pouch to move in depth on braking.
 class MirrorAmulet {
-  constructor(texture){
+  constructor(texture,cabinTint){
     const lens=730;
     this.scene=new THREE.Scene();
     this.camera=new THREE.PerspectiveCamera(2*Math.atan(941/(2*lens))*180/Math.PI,1672/941,10,1400);
@@ -3162,7 +3173,7 @@ class MirrorAmulet {
     geo.translate(w*(.5-492/981),h*(139/1604-.5),0);
     geo.computeVertexNormals();
     this.pouch=new THREE.Mesh(geo,new THREE.ShaderMaterial({
-      uniforms:{fabric:{value:texture},rot:{value:0},time:{value:0}},
+      uniforms:{cabinTint,fabric:{value:texture},rot:{value:0},time:{value:0}},
       vertexShader:`
         varying vec2 st;
         varying vec3 N;
@@ -3175,6 +3186,7 @@ class MirrorAmulet {
         varying vec2 st;
         varying vec3 N;
         uniform sampler2D fabric;
+        uniform vec3 cabinTint;
         uniform float rot,time;
         float ash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
         float blot(vec2 q){
@@ -3202,7 +3214,7 @@ class MirrorAmulet {
             col=mix(col,burned,smoothstep(-.06,.013,d));
             if(rot>.70 && edge<.21*grain*blotch)discard;
           }
-          gl_FragColor=vec4(col,c.a);
+          gl_FragColor=vec4(col*cabinTint,c.a);
         }`,
       transparent:true,depthWrite:false
     }));
@@ -3522,10 +3534,6 @@ function doorFraction(p){
   const mode=p.mode==='paused'?p.pausedFrom:p.mode;
   const elapsed=p.mode==='paused'?p.pausedAt:p.elapsed;
   const smooth=THREE.MathUtils.smoothstep;
-  if(mode==='play'&&p.doorScare){
-    const t=p.time-p.doorScare.at;
-    return smooth(t,0,.42)*(1-smooth(t,.68,1.18));
-  }
   if(mode==='won')return 1;
   if(mode==='arrival')return smooth(elapsed,.20,.88);
   if((mode==='dismiss'||mode==='pickup')&&p.closingAt!=null)
@@ -3959,19 +3967,39 @@ function scheduleAmbushes(night){
   }
   return encounters;
 }
-// A separate, harmless door cycle. Never call platform or passenger logic.
-function strangeDoor(p){
-  if(p.doorScare){
-    const t=p.time-p.doorScare.at;
-    if(t>=.68&&!p.doorScare.closing){p.doorScare.closing=true;audio.cue('closeDoor')}
-    if(t>=1.18)p.doorScare=null;
-    return;
+// A harmless interruption on the cabin circuit. The headlamps and
+// the pneumatic door are independent. Only the simulation clock advances it.
+function cabinOutage(p){
+  const d=distance();
+  const blocked=p.mode!=='play'||p.extra||p.threat||p.berth||p.pullingIn||
+    p.wardVision||p.remnant||p.windowGhost||p.whiteout>0||p.fogZone||!p.person;
+  if(!p.outage){
+    if(p.outageDone||blocked||p.night.event!=='cabinFlicker'||p.index!==p.night.lightGap||
+       p.ambushes.has(p.index)||p.speed<12||p.s<BUS_STOPS[p.index-1].s+13||d<56)return;
+    p.outageDone=true;
+    const rand=randomStream(nightSeed(p.night.seed,52));
+    p.outage={at:p.time,restart:2.25+.64*rand(),dip:.17+.08*rand(),
+      steady:window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+    audio.cue('lightsOut');
   }
-  if(p.doorOccurred||p.index!==p.night.doorGap||p.ambushes.has(p.index)||p.mode!=='play'||
-     p.extra||p.threat||p.berth||p.pullingIn||!p.person||p.speed<12||
-     p.s<BUS_STOPS[p.index-1].s+13||distance()<56)return;
-  p.doorOccurred=true;p.doorScare={at:p.time,closing:false};
-  audio.doorSide=.68;audio.cue('openDoor');
+  const event=p.outage,t=p.time-event.at;
+  const sm=THREE.MathUtils.smoothstep;
+  // The relay hesitates on the way out. On the way back the tubes
+  // strike once, then warm up. Always be fully lit before a stop.
+  const restore=Math.max(sm(t,event.restart,event.restart+.85),1-sm(d,35,48));
+  if(blocked||restore>=1){
+    p.cabinPower=1;p.outage=null;return;
+  }
+  let power=1-sm(t,0,event.steady?.7:.15);
+  if(!event.steady){
+    const a=event.dip;
+    power+=.79*sm(t,a,a+.13)*(1-sm(t,a+.19,a+.40));
+  }
+  if(restore>0&&!event.relatch){
+    event.relatch=true;audio.cue('lightsOn');
+  }
+  const sputter=event.steady?0:.32*sm(restore,0,.07)*(1-sm(restore,.1,.29));
+  p.cabinPower=Math.max(power,restore+sputter);
 }
 function beginAmbush(form){
   const p=state;
@@ -5318,6 +5346,7 @@ const glassFS=`
 varying vec2 v;
 uniform sampler2D rear,cabin,noiseMap,hardware;
 uniform float time,speed,aspect,scaleY,street,doorLamp,radioHeld;
+uniform vec3 cabinTint;
 ${wardFS}
 vec3 reflection(vec2 p){
   vec3 color=texture2D(rear,vec2(1.-p.x,p.y)).rgb;
@@ -5364,6 +5393,12 @@ void main(){
     }
     cab=mix(cab,vec4(frame.rgb*1.36,1.),frame.a);
   }
+  // Kill the warm dial and ceiling lights first. The glass, rain and
+  // outside mirrors below are lit by the road, not the cabin circuit.
+  if(cabinTint.r<1.){
+    float glow=smoothstep(.16,.55,cab.r)*smoothstep(.03,.29,cab.r-cab.b);
+    cab.rgb*=cabinTint*mix(1.,cabinTint.r,glow);
+  }
   // Tall bus mirrors keep their original stems and rubber surrounds.
   vec2 middle=px.x<836.?vec2(46.,320.):vec2(1434.,334.);
   vec2 local=(px-middle)/vec2(28.,82.);
@@ -5405,7 +5440,7 @@ void main(){
 // The steering image is an independent foreground mesh. Its local origin
 // is the centre of the circular leather rim. Nothing in the dash rotates.
 class SteeringWheel {
-  constructor(texture,wheel){
+  constructor(texture,wheel,cabinTint){
     this.scene=new THREE.Scene();
     this.camera=new THREE.OrthographicCamera(0,1672,941,0,.1,8);
     this.camera.position.z=4;
@@ -5415,7 +5450,7 @@ class SteeringWheel {
     const geo=new THREE.PlaneGeometry(native.width*scale,native.height*scale);
     geo.translate((native.width*.5-hubX)*scale,(hubY-native.height*.5)*scale,0);
     const material=new THREE.ShaderMaterial({
-      uniforms:{photo:{value:texture},bare:{value:wheel},street:{value:0},off:{value:0},evading:{value:0}},transparent:true,depthTest:false,depthWrite:false,
+      uniforms:{cabinTint,photo:{value:texture},bare:{value:wheel},street:{value:0},off:{value:0},evading:{value:0}},transparent:true,depthTest:false,depthWrite:false,
       vertexShader:`
         varying vec2 tex,local;
         void main(){
@@ -5427,6 +5462,7 @@ class SteeringWheel {
       `,
       fragmentShader:`
         uniform sampler2D photo,bare;
+        uniform vec3 cabinTint;
         uniform float street,off,evading;
         varying vec2 tex,local;
         void main(){
@@ -5442,7 +5478,7 @@ class SteeringWheel {
           px.rgb+=evading*vec3(.76,.062,.018)*rim;
           // Highlights stay in the light coming through the windscreen.
           float light=.40+.42*smoothstep(34.,373.,local.y)+street*.20;
-          gl_FragColor=vec4(px.rgb*vec3(.96,.99,1.04)*light,px.a);
+          gl_FragColor=vec4(px.rgb*vec3(.96,.99,1.04)*light*cabinTint,px.a);
         }
       `
     });
@@ -5522,7 +5558,8 @@ class NightRoad {
         }
         gl_FragColor=vec4(c,1.);
       }`,-100,false);
-    this.glass=this.flat(this.glassScene,{hardware:{value:rearHousing()},cabin:{value:images.windshield},rear:{value:this.rear.texture},
+    const cabinTint=this.cabinTint={value:new THREE.Vector3(1,1,1)};
+    this.glass=this.flat(this.glassScene,{cabinTint,hardware:{value:rearHousing()},cabin:{value:images.windshield},rear:{value:this.rear.texture},
       radioHeld:{value:0},doorLamp:this.u.doorLamp,street:{value:0},speed:{value:0},time:this.u.time,scaleY:{value:1},
       aspect:{value:1.77},noiseMap:this.u.noiseMap,
       bodyWidth:{value:.5},portraits:{value:seatPortraits(images)},spirit:{value:images.aisle0},burnDepth:{value:burnMap(images.aisle0)},seats:{value:images.busCabin},
@@ -5530,12 +5567,25 @@ class NightRoad {
       riders:{value:Array.from({length:mirrorCapacity},()=>new THREE.Vector4())},
       settle:{value:new Float32Array(mirrorCapacity)},wardPose:{value:new THREE.Vector4()},
       sway:{value:0},focus:{value:0},wardTime:{value:0},wardSlot:{value:-1},spiritSide:{value:0},disguise:{value:0}},glassFS,1,true);
-    this.steering=new SteeringWheel(images.steering,images.freeWheel);
+    this.steering=new SteeringWheel(images.steering,images.freeWheel,cabinTint);
     this.panel=new DriverPanel(images);
     this.entrance=new BusEntrance(images,this.u.noiseMap);
     this.roadThreat=new RoadThreat(this,images);
-    this.amulet=new MirrorAmulet(images.amulet);
+    this.amulet=new MirrorAmulet(images.amulet,cabinTint);
     this.pocket=new WardPocket(images.amulet,images.wardPocket);
+    // Tint just the in-cab props in their existing passes. Keep their
+    // individual lit colours, animation and transparent cutouts intact.
+    const wire=mesh=>{
+      const mat=mesh.material;
+      if(!mat||mat.isShaderMaterial)return;
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.cabinTint=cabinTint;
+        shader.fragmentShader='uniform vec3 cabinTint;\n'+shader.fragmentShader.replace(
+          '#include <dithering_fragment>','gl_FragColor.rgb *= cabinTint;\n#include <dithering_fragment>');
+      };
+    };
+    for(const part of [this.panel.console,this.panel.front,this.entrance.doors,
+      this.pocket.scene,this.amulet.scene])part.traverse(wire);
     this.origin=new THREE.Vector3();
     this.resize();
   }
@@ -5571,6 +5621,14 @@ class NightRoad {
     const s=state.s, r=this.renderer, eye=this.front, rear=this.back, t=state.time, a=this.aspect;
     // Every station and the terminal serve the right-hand kerb.
     const menu=state.menu, speed=state.speed;
+    const power=state.cabinPower??1;
+    if(this.power!==power){
+      this.power=power;
+      this.cabinTint.value.set(.155+.845*power,.22+.78*power,.29+.71*power);
+      const stage=$('stage');
+      if(power<1)stage.style.setProperty('--cab-light',.075+.925*power);
+      else stage.style.removeProperty('--cab-light');
+    }
     const drift=state.railDrift||0;
     const crash=state.railCrash?(state.mode==='crashed'?rollover.end:state.elapsed):0;
     const pose=state.railCrash&&Number.isFinite(state.railStart)?rollMotion(crash,s-state.railStart):null;
@@ -5883,7 +5941,7 @@ const wardSeconds=5;
 const pad=n=>String(n).padStart(2,'0');
 function clearBus(){
   audio.stopHowl();
-  Object.assign(state,{motion:null,whiteout:0,blindMetres:0,railDrift:0,railCrash:false,sway:0,swaySpeed:0,register:[],leftBehind:[],line:[],previousLine:[],berth:null,cursor:0,doorStarted:null,closeFrom:0,pullingIn:false,pausedFrom:null,extra:null,doorScare:null,wardVision:null,remnant:null,rot:0,wardUsed:0,wardAt:-10,rosterOpen:false,
+  Object.assign(state,{motion:null,whiteout:0,blindMetres:0,railDrift:0,railCrash:false,sway:0,swaySpeed:0,register:[],leftBehind:[],line:[],previousLine:[],berth:null,cursor:0,doorStarted:null,closeFrom:0,pullingIn:false,pausedFrom:null,extra:null,outage:null,outageDone:false,cabinPower:1,wardVision:null,remnant:null,rot:0,wardUsed:0,wardAt:-10,rosterOpen:false,
     aisleRider:null,windowGhost:null,threat:null,ambushes:new Map(),openFrom:0,departNow:false,intrusionIn:null,delivered:0,anomalies:new Set(),boardedFaces:new Map()});
   $('evade').hidden=true;
   delete $('console').dataset.run;
@@ -6265,8 +6323,8 @@ function planNight(seed){
     const length=Math.min(91,end-start);
     return {start:end-length,end,i};
   }).filter(g=>g.end-g.start>=40).slice(0,twist==='lowBeam'?3:2);
-  return {seed,clue,twist,fogBanks,destination:destinationFor(seed),scene:'fog',event:'doorOpens',stops,wards:3,
-    theme,density,props,doorGap:gaps[0],roadGaps:gaps.slice(1,3).sort((a,b)=>a-b)};
+  return {seed,clue,twist,fogBanks,destination:destinationFor(seed),scene:'fog',event:'cabinFlicker',stops,wards:3,
+    theme,density,props,lightGap:gaps[0],roadGaps:gaps.slice(1,3).sort((a,b)=>a-b)};
 }
 // Four original apparitions at the first stop, one new silhouette per
 // stop after that. Choose from the matching cast without wasting a draw
@@ -6721,7 +6779,6 @@ function start(){
   setNightDisplay(night);
   const people=dealRoute(night);
   state.night=night;state.ambushes=scheduleAmbushes(night);
-  state.doorScare=null;state.doorOccurred=false;
   // No stowaways are dealt. The original boarding effects remain available.
   $('stage').classList.toggle('teaching',nextNight.level===1);
   state.beamAt=0;state.beamOutput=0;state.whiteout=0;
@@ -6845,7 +6902,7 @@ function drivingFog(p,travel,dt){
   const near=p.night.fogBanks.find(b=>p.s>=b.start-15&&p.s<b.end);
   const bank=near&&p.s>=near.start?near:null;
   const lost=p.blindMetres>0&&!p.high;
-  const clear=p.pullingIn||p.extra||p.threat||p.doorScare;
+  const clear=p.pullingIn||p.extra||p.threat;
   // The advance cue must not start the fog or the collision timer.
   const zone=clear?null:near||(lost?p.fogZone:null);
   if(zone!==p.fogZone){
@@ -6915,7 +6972,6 @@ function tick(dt){
     clearPassedBerth(p);
     checkIntrusion(dt);
     roadEncounter(dt);
-    strangeDoor(p);
     if(p.mode==='breach')return;
     const d=distance();
     const brakePressed=brakeKeys.some(code=>keys.has(code))||p.time<p.brakeUntil;
@@ -6944,6 +7000,7 @@ function tick(dt){
     drivingFog(p,travel,dt);
     if(p.railCrash)return;
     clearPassedBerth(p);
+    cabinOutage(p);
     if(stoppingAgain){
       if(p.speed===0)stopAgain(p);
     }else if(p.pullingIn&&gap-travel<.035){
