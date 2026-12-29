@@ -283,15 +283,15 @@ h2{font:800 clamp(34px,4cqw,82px) var(--serif);letter-spacing:.18em;margin:.25em
 #evadeBar{position:absolute;left:0;right:0;bottom:0;height:.24em;background:#ffb361;box-shadow:0 0 .65em #ffb361;transform-origin:left}
 #evade:active{transform:translateX(-50%) scale(.97)}
 @media(pointer:coarse),(max-width:820px){#evade{font-size:1.82cqw;bottom:18%}#evade kbd{display:none}}
-.breach nav,.crashed nav{display:none}
-.breach #viewport{transform:var(--jolt,none)}
+.breach nav,.railImpact nav,.crashed nav{display:none}
+:is(.breach,.railImpact) #viewport{transform:var(--jolt,none)}
 #impactRed{display:none;position:absolute;inset:0;pointer-events:none;opacity:0;
   background:radial-gradient(ellipse at 50% 47%,transparent 30%,#71000033 51%,#ad090890 68%,#d20b0cf2 92%);
   box-shadow:inset 0 0 4.7cqw #ec1311a8}
 .breach #impactRed{display:block}
 .crashed #sheet{background:radial-gradient(ellipse at 50% 40%,#40130fd9,#080201f7)}
 .crashed h2{color:#f6aa88}
-@media(prefers-reduced-motion:reduce){.breach #viewport{transform:none}}
+@media(prefers-reduced-motion:reduce){:is(.breach,.railImpact) #viewport{transform:none}}
 
 /* End-of-shift links share one row, including when the missed list is full. */
 #endLinks{display:flex;-webkit-tap-highlight-color:transparent;align-items:center;justify-content:center}
@@ -1153,6 +1153,20 @@ class DriveAudio {
           sound('sine',f,f*.62,.08,.035*i,.54,.002,.7-i*.16);
         for(let i=0;i<4;i++)sound('noise',3120-i*503,237,.2,.18*i,.31,.01,.7-i*.23,2);
         break;
+      case 'rollThump': {
+        // The roof crumples on odd landings, the suspension punches
+        // back on even ones. Drag the roof to a stop on the last hit.
+        const roof=beat%2===0,level=1-.075*beat,pan=roof?-.4:.34;
+        sound('sine',roof?103:132,34,.35*level,0,.31,.004,pan);
+        sound('noise',roof?740:390,94,.38*level,0,.26,.003,pan);
+        sound('noise',roof?3760:1840,480,.19*level,.025,.18,.004,-pan);
+        if(roof)sound('sine',561-beat*12,191,.058*level,.05,.22,.006,.17);
+        if(beat===rollover.landings.length-1){
+          sound('noise',1360,155,.23,.04,.67,.025,-.32,1.6);
+          sound('sawtooth',241,57,.067,.04,.58,.018,.28);
+        }
+        break;
+      }
       case 'impact':
         sound('sine',122,33,.39,0,.38,.004);
         sound('noise',530,85,.43,0,.31,.003);
@@ -2920,11 +2934,12 @@ class MirrorAmulet {
     this.pouch.position.y=-eyelet;
     this.anchor.add(this.pouch);
   }
-  draw(renderer,p){
+  draw(renderer,p,bodyRoll=0){
     const m=p.amulet;
     this.pouch.material.uniforms.rot.value=p.rot||0;
     this.pouch.material.uniforms.time.value=p.time;
-    this.anchor.rotation.set(m.pitch,0,m.roll,'ZXY');
+    // Keep gravity world-relative as the mirror rolls with the bus.
+    this.anchor.rotation.set(m.pitch,0,m.roll-bodyRoll,'ZXY');
     this.pouch.rotation.y=m.twist;
     renderer.clearDepth();
     renderer.render(this.scene,this.camera);
@@ -3736,25 +3751,62 @@ function roadEncounter(dt){
     p.yelled=false;toast('');
   }
 }
+// Each mark is a half-turn, alternating roof and wheels. Keep the
+// trajectory, suspension, camera and sounds on the same simulation clock.
+const rollover={launch:.52,landings:[1.10,1.64,2.21,2.83,3.54,4.34,5.29],stop:5.90,end:6.72};
+function rollMotion(t){
+  const {launch,landings}=rollover;
+  const sm=(a,b)=>THREE.MathUtils.smoothstep(t,a,b);
+  let i=0;
+  while(i<landings.length&&t>=landings[i])i++;
+  const last=i?landings[i-1]:launch;
+  const age=Math.max(0,t-last);
+  const q=i<landings.length?age/(landings[i]-last):0;
+  // Pitch over the broken rail, kick up off the road and lose energy
+  // with every landing. Once inverted the roof rocks back onto the road.
+  const kick=i?Math.sin(24*age)*Math.exp(-7*age):0;
+  const phase=i+q+(i===0?-.6*q*(1-q):.034*Math.sin(2*Math.PI*q));
+  const roll=-Math.PI*phase-.14*sm(.29,launch)*(1-sm(launch,.93))-.18*kick;
+  const air=4*q*(1-q)*(.90-.118*i);
+  const across=sm(.46,rollover.stop);
+  const side=.20*sm(.3,.6)-3.88*across+.24*Math.sin(roll);
+  const yaw=.52-.77*sm(.41,1.43)+.32*sm(1.45,4.17)-.16*sm(4.3,5.55);
+  const pitch=.27*sm(0,.42)-.31*sm(.47,1.09)+.09*sm(3.64,5.25)
+    +.084*Math.sin(roll)+.095*kick;
+  const lift=air+.3*(Math.cos(roll)-1)-.16*kick;
+  return {roll,side,yaw,pitch,lift};
+}
+// Pick the initial speed once so even a late crash stops short of the platform.
+// A falloff of 1-u^1.55 travels 1.55/2.55 of the constant-speed distance.
+function railLaunch(p){
+  const room=Math.max(0,(p.person?.s??p.end)-p.s-6);
+  return Math.min(clamp(p.speed/3.6,9.8,16),room*2.55/(1.55*rollover.stop));
+}
 function railImpactStep(dt){
   const p=state,t=p.elapsed,T=ambushTime;
   const sm=THREE.MathUtils.smoothstep;
   const cross=at=>t-dt<at&&t>=at;
-  const rate=clamp(p.railSpeed/3.6/4.8,1,3.6);
-  p.speed=p.railSpeed*Math.exp(-rate*t);
-  p.s=p.railStart+4.8*(1-Math.exp(-rate*t));
-  p.wheel=wheelLimit*(sm(t,0,.35)-1.8*sm(t,.44,1.03));
+  const u=Math.min(1,t/rollover.stop),loss=u**1.55;
+  p.speed=3.6*p.railVelocity*(1-loss);
+  p.s=p.railStart+p.railVelocity*rollover.stop*u*(1-loss/2.55);
   p.whiteout=1-sm(t,.05,.37);
   if(cross(T.impact)){audio.cue('railBuckles');audio.cue('impact');p.amulet.strike()}
   if(cross(.49)){audio.cue('driver');p.yelled=true}
   if(cross(T.break))audio.cue('shatter');
-  if(cross(1.14)||cross(1.84)){audio.cue('impact');p.amulet.strike()}
-  const pulse=(at,rate)=>t<at?0:Math.exp(-rate*(t-at))*Math.sin(79*(t-at));
-  const shake=pulse(.34,5)+.6*pulse(.74,6)+.7*pulse(1.14,5)+1.14*pulse(1.84,7);
+  const pulse=(at,rate)=>t<at?0:Math.exp(-rate*(t-at))*Math.sin(67*(t-at));
+  let shake=pulse(T.impact,5)+.6*pulse(T.break,6);
+  for(const [i,at] of rollover.landings.entries()){
+    if(cross(at)){
+      audio.cue('rollThump',i);p.amulet.strike();
+    }
+    shake+=(1.14-.08*i)*pulse(at,7);
+  }
+  p.wheel=wheelLimit*(sm(t,0,.35)-1.8*sm(t,.44,1.03)+.35*sm(t,1.1,4.9)+.19*shake);
   const v=$('viewport').style;
-  v.setProperty('--jolt','scale(1.07) rotate('+1.5*shake+'deg) translateY('+1.2*shake+'%)');
-  $('cut').style.opacity=sm(t,2.08,2.39);
-  if(t>=2.81){
+  const zoom=1+.075*sm(t,.2,.34)*(1-sm(t,5.55,rollover.stop));
+  v.setProperty('--jolt','scale('+zoom+') rotate('+1.4*shake+'deg) translateY('+1.1*shake+'%)');
+  $('cut').style.opacity=sm(t,rollover.stop+.13,rollover.end-.31);
+  if(t>=rollover.end){
     v.removeProperty('--jolt');p.speed=0;sheet('crashed');
   }
 }
@@ -5234,25 +5286,26 @@ class NightRoad {
     // Every station and the terminal serve the right-hand kerb.
     const menu=state.menu, speed=state.speed;
     const drift=state.railDrift||0;
-    const crash=state.railCrash?(state.mode==='crashed'?2.81:state.elapsed):0;
-    const sm=(a,b)=>THREE.MathUtils.smoothstep(crash,a,b);
-    const roll=-3.09*sm(.56,1.88)-.115*sm(.31,.58)*(1-sm(.67,1.1))
-      -.13*Math.sin(20*(crash-1.84))*sm(1.82,1.9)*(1-sm(1.92,2.31));
-    this.u.railHit.value.set((state.railStart||0)+4.9,sm(.29,.66));
-    const x=busPath(s)+(state.threat?.offset||0)+.83*drift+1.43*sm(.51,1.64);
-    const heading=-Math.atan((busPath(s+6)-busPath(s-1))/7)+(state.threat?.yaw||0)-drift*(state.railCrash?.52:.16);
-    const lean=(state.braking?.008:0)+.27*sm(0,.42)-.34*sm(.68,1.19)+.15*sm(1.42,1.93);
+    const crash=state.railCrash?(state.mode==='crashed'?rollover.end:state.elapsed):0;
+    const pose=state.railCrash?rollMotion(crash):null;
+    const roll=pose?.roll||0;
+    // The crumpled barrier stays at the strike point as the bus rolls away.
+    const strike=pose?state.railStart+1.15+ambushTime.impact*state.railVelocity:0;
+    this.u.railHit.value.set(strike,THREE.MathUtils.smoothstep(crash,.29,.66));
+    const x=busPath(s)+(state.threat?.offset||0)+.83*drift+(pose?.side||0);
+    const heading=-Math.atan((busPath(s+6)-busPath(s-1))/7)+(state.threat?.yaw||0)-drift*(pose?.yaw??.16);
+    const lean=(state.braking?.008:0)+(pose?.pitch||0);
     const bob=Math.sin(t*2.7)*.003+Math.sin(s*2.49)*speed*.00016;
-    eye.position.set(x,cv.eye+cv.deck+bob+.24*sm(.45,.91)-.81*sm(1.28,1.87),-s);
-    eye.rotation.set(-lean,heading,roll+Math.sin(t*.93)*.0019+(state.threat?.roll||0));
+    eye.position.set(x,cv.eye+cv.deck+bob+(pose?.lift||0),-s);
+    eye.rotation.set(-lean,heading,pose?roll:Math.sin(t*.93)*.0019+(state.threat?.roll||0));
     const fov=menu?41:50;
     eye.fov=Math.max(fov,2*Math.atan(.48/Math.max(a,.58))*180/Math.PI);
     const aim=menu?-.066:(cv.cx-836)/1672;
     const horizon=cv.cy/941;
     eye.setViewOffset(this.w,this.h,-aim*this.w,(.5-horizon)*this.h,this.w,this.h);
     eye.updateMatrixWorld();
-    rear.position.set(x+.32,cv.eye+cv.deck+.05,-s+.59);
-    rear.rotation.set(-.038,Math.PI-Math.atan((busPath(s)-busPath(s-6))/6),0);
+    rear.position.set(x+.32,cv.eye+cv.deck+.05+(pose?.lift||0),-s+.59);
+    rear.rotation.set(-.038,Math.PI-Math.atan((busPath(s)-busPath(s-6))/6),-roll);
     rear.updateMatrixWorld();
     this.u.time.value=t;
     const city=THREE.MathUtils.smoothstep(s,1536,1584);
@@ -5266,7 +5319,7 @@ class NightRoad {
     // The front high beam must never carry over into the next rear pass.
     this.u.longBeam.value=0;
     this.u.beam.value=.19+(state.braking?.15:0);
-    this.sky.u.roll.value=0;
+    this.sky.u.roll.value=-roll;
     this.sky.u.center.value=.5;this.sky.u.horizon.value=.45;this.sky.u.yaw.value=heading;
     for(const batch of this.batches)batch.range(s,-1);
     for(let i=0;i<5;i++){
@@ -5303,7 +5356,7 @@ class NightRoad {
     for(let i=0;i<5;i++){
       const actor=this.walkers[i],departed=state.mode==='play'&&state.previousLine?.length&&state.s-state.previousLine[0].s<5.4;
       const c=departed?state.previousLine[i]:i===0?person:person&&!state.menu?state.line[state.cursor+i]:null;
-      actor.draw(c,eye,state,false,i);
+      actor.draw(state.railCrash?null:c,eye,state,false,i);
       if(!actor.mesh.visible)continue;
       const at=this.origin.copy(actor.mesh.position).applyMatrix4(eye.matrixWorldInverse);
       const spectre=c.clue==='noShadow';
@@ -5322,7 +5375,7 @@ class NightRoad {
     r.render(this.glassScene,eye);
     this.panel.draw(r,state);
     this.entrance.render(r,state);
-    this.amulet.draw(r,state);
+    this.amulet.draw(r,state,pose?rollMotion(Math.max(0,crash-.14)).roll:0);
     this.pocket.draw(r,state,state.street);
     this.steering.draw(r,state,this.panel.off);
     this.panel.handsOver(r);
@@ -6492,7 +6545,7 @@ function drivingFog(p,travel,dt){
   const drift=sm(p.blindMetres,19,39);
   p.railDrift+=(drift-p.railDrift)*(1-Math.exp(-dt*6));
   if(p.blindMetres<39)return;
-  p.railCrash=true;p.railStart=p.s;p.railSpeed=p.speed;
+  p.railCrash=true;p.railStart=p.s;p.railVelocity=railLaunch(p);
   p.railDrift=1;
   change('railImpact');toast('');
   p.amulet.strike();audio.cue('swerve');
