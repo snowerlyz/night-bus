@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090f10">
+<title>贊助作者阿一｜夜間巴士</title>
+<link rel="icon" type="image/webp" sizes="32x32" href="favicon-32.webp">
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#090f10}
+body{margin:0;color:#f6ebd5;font-family:"Noto Serif TC","Songti TC",PMingLiU,serif;isolation:isolate}
+.scene{position:fixed;z-index:-1;inset:0;background:
+  linear-gradient(90deg,#03080ae0,#070e10ad 28%,transparent 64%),
+  linear-gradient(#01030626,transparent 51%,#04070860),
+  url("assets/nightTerminus.webp") 61% center / cover no-repeat}
+main{min-height:100svh;display:flex;flex-direction:column;justify-content:center;
+  padding:clamp(32px,7vh,108px) 0;margin-left:clamp(38px,8vw,196px);width:clamp(330px,30vw,490px);
+  text-shadow:0 2px 8px #000}
+header{width:85%;margin-bottom:clamp(32px,6.6vh,88px)}
+h1{margin:0}
+h1 img{display:block;width:100%;height:auto;filter:brightness(.9) drop-shadow(0 4px 9px #040302c7)}
+.sub{display:flex;align-items:center;gap:1em;margin:.7em 6% 0;color:#dcb88a;
+  font:600 clamp(11px,.95vw,16px) Georgia,serif;letter-spacing:.54em;white-space:nowrap}
+.sub:before,.sub:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#b56441)}
+.sub:after{transform:scaleX(-1)}
+.byline{display:flex;align-items:center;gap:1em}
+.byline img{border-radius:50%;border:1px solid #d1af76;width:clamp(60px,5vw,84px);height:auto;box-shadow:0 2px 14px #0009}
+small{color:#e5b782;letter-spacing:.24em;font-weight:bold;font-size:clamp(13px,.98vw,16px)}
+h2{margin:.18em 0 0;line-height:1.25;letter-spacing:.05em;font-size:clamp(25px,2.05vw,36px)}
+p{font-family:"PingFang TC","Microsoft JhengHei",sans-serif;font-size:clamp(16px,1.18vw,21px);letter-spacing:.045em;
+  line-height:1.92;margin:1.2em 0;color:#e8e2d6;text-wrap:pretty}
+a{color:inherit;text-decoration:none}
+p a{border-bottom:1px solid #d6b58577;color:#ffdfae}
+a:focus-visible{outline:2px solid #e9b776;outline-offset:4px}
+a:hover{color:#ffe6af}
+#donateNow{position:relative;display:flex;align-items:center;justify-content:center;
+  width:100%;margin:.6em 0 0;min-height:3.13em;font-size:clamp(19px,1.43vw,26px);letter-spacing:.2em;font-weight:bold;
+  background:linear-gradient(160deg,#883628,#73271f 55%,#511a16);box-shadow:0 6px 26px #0902018c,inset 0 0 18px #440b0766;
+  border:1px solid #b976519c;border-radius:3px;text-shadow:0 1px 5px #390000}
+#donateNow:before{content:"";position:absolute;inset:4px;border:1px solid #ffc98247;border-radius:1px}
+#donateNow svg{position:absolute;height:1.1em;right:8%;width:1.1em}
+#donateNow:hover{filter:brightness(1.18)}
+nav{display:flex;justify-content:space-between;border-top:1px solid #d8ad723d;margin-top:clamp(23px,4.5vh,54px);padding-top:.62em;
+  font:500 clamp(14px,1.08vw,18px)/1.4 "PingFang TC","Microsoft JhengHei",sans-serif;letter-spacing:.06em;color:#d9c5a7}
+nav a{padding:12px 0}
+nav span{color:#be9161}
+@media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  .scene{position:absolute;bottom:auto;height:clamp(290px,47svh,660px);background:
+    linear-gradient(#01030666,transparent 28%,transparent 56%,#090f10),url("assets/nightTerminus.webp") 77% center / cover no-repeat}
+  main{width:min(87vw,480px);padding:0 0 24px;margin:0 auto;justify-content:start}
+  header{width:clamp(125px,43vw,224px);margin:0;padding-top:max(18px,env(safe-area-inset-top));height:clamp(248px,39svh,558px)}
+  .sub{font-size:9px;letter-spacing:.38em;margin:.2em 3% 0}
+  p{margin:1em 0;line-height:1.85}
+  nav{margin-top:22px}
+}
+@media(orientation:landscape) and (max-height:535px){
+  main{width:42vw;min-width:280px;margin-left:6vw;padding:16px 0}
+  header{width:47%;margin-bottom:15px}
+  .sub{font-size:8px;letter-spacing:.35em;margin-top:.15em}
+  .byline img{width:44px}small{font-size:11px}h2{font-size:19px;margin-top:0}
+  p{margin:.66em 0;font-size:14px;line-height:1.64}
+  #donateNow{font-size:16px;min-height:2.86em}
+  nav{margin-top:12px;padding:0;font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true"></div>
+<main>
+  <header>
+    <h1><img src="assets/busTitle.webp" alt="夜間巴士"></h1>
+    <div class="sub" lang="en" aria-hidden="true">NIGHT BUS</div>
+  </header>
+  <div class="byline">
+    <img src="assets/nightAuthor.webp" width="80" height="80" alt="阿一的太空猴頭像">
+    <div><small>遊戲作者</small><h2>嗨，我是阿一。</h2></div>
+  </div>
+  <p>謝謝你開完這一趟夜車。<br>我也製作了<a href="https://bringmylovehome.idv.tw.taiwani.co/">《孩子回家》</a>解謎遊戲和多款線上遊戲。喜歡這趟旅程的話，歡迎贊助我的下一款遊戲。</p>
+  <a id="donateNow" href="https://park.taiwani.co/payment.php">贊助作者<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12H21M14 5L21 12L14 19"/></svg></a>
+  <nav aria-label="作者連結">
+    <a href="https://park.taiwani.co/">更多線上遊戲 <span aria-hidden="true">↗</span></a>
+    <a href="https://www.threads.com/@taiwani.co">追蹤 Threads <span aria-hidden="true">↗</span></a>
+  </nav>
+</main>
+</body>
+</html>
