@@ -3235,6 +3235,10 @@ class MirrorAmulet {
 
 // Split the photographed pocket at the curved opening, so all three
 // charms and their loops can move independently between the layers.
+const wardPocketX=131,wardContact=.03;
+const wardSlots=[
+  {x:-50,y:-10,angle:.15},{x:49,y:-9,angle:-.19},{x:0,y:1,angle:.015}
+];
 class WardPocket{
   constructor(fabric,leather){
     this.scene=new THREE.Scene();
@@ -3289,18 +3293,18 @@ class WardPocket{
   }
   draw(r,p,street){
     const group=this.group;
-    group.position.set(131,941-740,0);
+    group.position.set(wardPocketX,941-740,0);
     group.rotation.set(-.11,-.28,.128+(p.extra?.055*Math.sin(14*p.time):0),'ZXY');
     const lit=.59+street*.26;
-    const age=p.time-p.wardAt,drawn=age<.57?Math.sin(age/.57*Math.PI):0;
+    const remaining=wardSlots.length-(p.wardUsed||0);
+    // Transfer that slot to the left hand at contact, with no second
+    // charm rising out of the pocket underneath the driver's wrist.
+    const taking=p.motion?.action==='ward'&&p.time-p.wardAt<wardContact;
     this.back.material.color.setScalar(lit);this.lip.material.color.setScalar(lit);
     for(const [i,{bag,shadow}] of this.items.entries()){
-      const remaining=3-(p.wardUsed||0);
-      const lift=i===remaining?drawn:0;
-      shadow.visible=bag.visible=i<remaining||lift>0;
+      shadow.visible=bag.visible=i<remaining||(taking&&i===remaining);
       if(!bag.visible)continue;
-      const x=[-50,49,0][i]+lift*12,y=[-10,-9,1][i]+lift*42;
-      const angle=[.15,-.19,.015][i]-lift*.12;
+      const {x,y,angle}=wardSlots[i];
       shadow.position.set(x-2,y-3,2);bag.position.set(x,y,6);
       bag.rotation.z=shadow.rotation.z=angle;
       const light=.685+.06*i+.20*street+(p.extra?.24+.17*Math.sin(8*p.time):0);
@@ -5003,6 +5007,31 @@ function lightDash(p){
   $('stage').classList.toggle('pull-in',free&&p.mode==='play'&&(p.berth||inApproach(distance()))&&!p.pullingIn);
   $('stage').classList.toggle('close-now',free&&(p.mode==='queue'||(p.mode==='pickup'&&doorwayClock(p)<boardingTiming.threshold)));
 }
+// The driver's left hand lifts the ward. The embroidered face needs
+// its own UVs so the two characters still read 平安 from the driver's seat.
+function leftWardGrip(hand,atlasX){
+  const geo=hand.geometry,map=hand.material.map.image;
+  const {width:w,height:h}=geo.parameters;
+  const frame=[[0,0],[378,0],[378,1024],[0,1024]];
+  // Corners follow the slant of the gold cloth, inside the thumb and braid.
+  const silk=[[103,92],[173,99],[159,242],[89,235]];
+  const vertices=[...frame,...silk,...silk];
+  const samples=[...frame,...silk,silk[1],silk[0],silk[3],silk[2]];
+  const positions=vertices.flatMap(([x,y])=>[w*(x/378-.5),h*(.5-y/1024),0]);
+  const uv=samples.flatMap(([x,y])=>[(atlasX+x)/map.width,1-y/map.height]);
+  const faces=[];
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    faces.push(i,i+4,j,j,i+4,j+4);
+  }
+  faces.push(8,11,9,9,11,10);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(faces);
+  geo.deleteAttribute('normal');geo.computeVertexNormals();
+  hand.scale.x=-1;
+}
+
 class DriverPanel{
   constructor(images){
     this.console=new THREE.Scene();this.front=new THREE.Scene();
@@ -5041,7 +5070,8 @@ class DriverPanel{
     this.book.rotation.z=-.095;
     this.hands=['brake','radio','ward'].map((action,i)=>{
       const [lo,hi]=[[383,742],[773,1118],[1158,1536]][i];
-      const hand=sprite(this.front,images.panelHands,lo,0,hi,1024,0,0,[149,154,162][i],.79);
+      const hand=sprite(this.front,images.panelHands,lo,0,hi,1024,0,0,[149,154,200][i],.79);
+      if(action==='ward')leftWardGrip(hand,lo);
       hand.visible=false;return {hand,action};
     });
     // Empty palms, with the driver's actual knob showing between the fingers.
@@ -5118,24 +5148,33 @@ class DriverPanel{
     this.keyTape.material.color.setScalar(['home','paused','won','slain','crashed','help'].includes(mode)?1.23:.98);
     const motion=active&&['shift','brake','radio','ward'].includes(action);
     const grip=THREE.MathUtils.smoothstep(back,.68,.99);
-    this.off=motion?(action==='ward'?-1:1)*(1-grip):0;
+    const taking=action==='ward',sm=THREE.MathUtils.smoothstep;
+    const grasp=taking?sm(t-p.wardAt,0,wardContact*2):1;
+    this.off=motion?(taking?-1:1)*grasp*(1-grip):0;
     this.reachForShift(handTime,gas,motion&&action==='shift');
     for(const pose of this.hands){
       const hand=pose.hand;
       hand.visible=motion&&action===pose.action;
       if(!hand.visible)continue;
-      hand.material.opacity=1-grip;
-      const [x,y,angle]={
-        brake:[944,821-brake*18,-.25],
-        radio:[1029-80*reach,649-53*reach,.10],ward:[135+97*reach,719-184*reach,-.15]
-      }[action];
-      // Pivot at the grip. The wrist rises into a short hold, then releases.
-      const origin=action==='ward'?241:602;
-      const a=angle*reach+(action==='brake'?-.15*brake:0);
+      hand.material.opacity=Math.abs(this.off);
       const extension=hand.geometry.parameters.height*.315;
+      let x,y,a;
+      if(taking){
+        // Pin the cloth, 28 px to the right of the thumb, to the slot
+        // just used. Lift clear of the leather before moving inward.
+        const slot=wardSlots[wardSlots.length-p.wardUsed]??wardSlots[2];
+        const lift=sm(t-p.wardAt,wardContact,.25),drop=sm(back,0,1);
+        x=THREE.MathUtils.lerp(wardPocketX+slot.x-28,186,lift*lift)+45*drop;
+        y=THREE.MathUtils.lerp(740-slot.y,535,lift)+485*drop;
+        a=THREE.MathUtils.lerp(slot.angle+.03,-.12,lift)*(1-drop);
+      }else{
+        const pulling=action==='brake';
+        x=THREE.MathUtils.lerp(602,pulling?944:1029-80*reach,reach);
+        y=(pulling?821-brake*18:649-53*reach)+(1-reach)*200;
+        a=pulling?-.25*reach-.15*brake:.10*reach;
+      }
       hand.rotation.z=a;
-      hand.position.set(origin+(x-origin)*reach+extension*Math.sin(a),
-        941-y-extension*Math.cos(a)-(1-reach)*200,0);
+      hand.position.set(x+extension*Math.sin(a),941-y-extension*Math.cos(a),0);
     }
     renderer.render(this.console,this.camera);
   }
